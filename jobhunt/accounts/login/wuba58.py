@@ -13,8 +13,8 @@ class Wuba58LoginFlow(LoginFlow):
     platform = "wuba58"
 
     def login_methods(self) -> list[LoginMethod]:
-        return [LoginMethod(kind="qrcode", label="App 扫码", fields=["clientId", "listenerId", "scene", "source", "psdk-d", "psdk-v"], note="扫码轮询需补抓"),
-                LoginMethod(kind="sms", label="短信验证码", fields=["mobile", "init_params", "send_params", "login_params"]),
+        return [LoginMethod(kind="qrcode", label="App 扫码", fields=["clientId", "listenerId", "scene", "source", "psdk-d", "psdk-v"], implemented=False, note="扫码图片参数与轮询需补抓"),
+                LoginMethod(kind="sms", label="短信验证码", fields=["mobile", "init_params", "send_params", "login_params"], implemented=False, note="登录成功判据及凭证提取需补抓"),
                 LoginMethod(kind="password", label="账号密码", implemented=False, note="提交接口需补抓"),
                 LoginMethod(kind="import", label="导入登录态")]
 

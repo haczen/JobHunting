@@ -13,7 +13,7 @@ class ZhaopinLoginFlow(LoginFlow):
     platform = "zhaopin"
 
     def login_methods(self) -> list[LoginMethod]:
-        return [LoginMethod(kind="sms", label="短信验证码", fields=["mobile", "appId", "verify_params", "sms_params", "login_params"], requires_captcha=True),
+        return [LoginMethod(kind="sms", label="短信验证码", fields=["mobile", "appId", "verify_params", "sms_params", "login_params"], requires_captcha=True, implemented=False, note="短信登录提交字段需补抓"),
                 LoginMethod(kind="password", label="账号密码", implemented=False, note="仅见公钥，提交接口需补抓"),
                 LoginMethod(kind="qrcode", label="App 扫码", implemented=False), LoginMethod(kind="import", label="导入登录态")]
 

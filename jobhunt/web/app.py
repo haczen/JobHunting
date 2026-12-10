@@ -21,6 +21,8 @@ import json
 import os
 import secrets
 import sqlite3
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Generator, Sequence
@@ -29,6 +31,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from .. import db, vault
 from ..accounts import importer as acct_importer
@@ -75,6 +78,12 @@ _JOB_LIST_FIELDS = (
     "last_seen",
     "status",
 )
+
+_LOGIN_SECRET_KEYS = frozenset({
+    "credential", "cookies", "cookie", "set-cookie", "cred_blob",
+    "headers", "authorization", "password", "token", "user-token",
+    "usertoken", "at", "rt", "zp_token", "wt2", "__zp_stoken__",
+})
 
 
 # ---------------------------------------------------------------------------
@@ -311,6 +320,8 @@ def create_app(
     vault_key: str | bytes | None = None,
     access_code: str | None = None,
     access_user: str | None = None,
+    login_flow_factory: Callable[[str], Any] | None = None,
+    browser_login_manager: Any | None = None,
 ) -> FastAPI:
     """构造 FastAPI 应用.
 
@@ -329,6 +340,13 @@ def create_app(
     app.state.llm_chat = llm_chat
     app.state.heartbeat_client = heartbeat_client
     app.state.vault_key = vault_key
+    app.state.login_flow_factory = login_flow_factory
+    app.state.browser_login_manager = browser_login_manager
+    app.state.browser_login_metadata = {}
+    # challenge_id -> flow + metadata. Challenges are short-lived and stay in process memory.
+    app.state.login_challenges = {}
+    app.state.login_registry_lock = threading.RLock()
+    app.state.login_sms_requests = {}
     #: 全局"一键暂停所有自动动作"开关 (进程内状态)
     app.state.account_pause = {"paused": False, "reason": ""}
 
@@ -373,6 +391,15 @@ def create_app(
     conn = db.connect(app.state.db_path)
     acct_store.init_account_tables(conn)
     conn.close()
+
+    @app.on_event("shutdown")
+    def _close_browser_login_sessions() -> None:
+        manager = app.state.browser_login_manager
+        if manager is not None:
+            try:
+                manager.close_all()
+            except Exception:
+                pass
 
     # -- 静态页面 ---------------------------------------------------------
 
@@ -708,6 +735,439 @@ def create_app(
         if account is None:
             raise HTTPException(status_code=404, detail="账号不存在")
         return account
+
+    def _make_login_flow(platform: str) -> Any:
+        """Create a platform protocol login flow; the factory is injectable in tests."""
+        factory = app.state.login_flow_factory
+        if factory is not None:
+            return factory(platform)
+        from ..accounts.login import get_login_flow
+
+        return get_login_flow(platform)
+
+    def _prune_login_challenges() -> None:
+        """Dispose expired protocol challenges and bound in-memory resources."""
+        with app.state.login_registry_lock:
+            for cid, state in list(app.state.login_challenges.items()):
+                if time.time() >= state.get("deadline", 0):
+                    app.state.login_challenges.pop(cid, None)
+                    try:
+                        state["flow"].close()
+                    except Exception:
+                        pass
+
+    def _check_login_sms_limit(platform: str, params: dict[str, Any]) -> None:
+        """Apply cooldown across separate login flows without retaining phone text."""
+        import hashlib
+
+        identity = str(params.get("mobile") or params.get("tel") or params.get("encryptedAccount") or "")
+        digest = hashlib.sha256((platform + ":" + identity).encode()).hexdigest()
+        now = time.time()
+        with app.state.login_registry_lock:
+            for k, values in list(app.state.login_sms_requests.items()):
+                kept = [value for value in values if now - value < 86400]
+                if kept:
+                    app.state.login_sms_requests[k] = kept
+                else:
+                    app.state.login_sms_requests.pop(k, None)
+            history = app.state.login_sms_requests.get(digest, [])
+            if history and now - history[-1] < 60:
+                raise HTTPException(status_code=429, detail="短信请求冷却中，请一分钟后重试")
+            if len(history) >= 10:
+                raise HTTPException(status_code=429, detail="今日短信请求已达上限")
+            app.state.login_sms_requests[digest] = history + [now]
+
+    def _check_login_credential(platform: str, credential: dict[str, Any]) -> tuple[dict[str, Any], Any]:
+        """Validate a captured session in an isolated temporary DB before saving an account."""
+        key = _vault_key()
+        vault.get_fernet(key)
+        probe = db.connect(":memory:")
+        try:
+            aid = acct_store.add_account(probe, platform, credential=credential, key=key)
+            result = acct_keepalive.run_heartbeat(
+                probe, aid, client=app.state.heartbeat_client, key=key, timeout=15,
+            )
+            refreshed = acct_store.load_credential(probe, aid, key=key) or credential
+            return refreshed, result
+        finally:
+            probe.close()
+
+    def _save_login_account(
+        conn: sqlite3.Connection, platform: str, alias: str, method: str,
+        credential: dict[str, Any], heartbeat: Any, account_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Save or reauthenticate an account after a real logged-in heartbeat succeeds."""
+        key = _vault_key()
+        if account_id is None:
+            account_id = acct_store.add_account(
+                conn, platform, alias or (platform + " account"), credential=credential,
+                key=key, ua=str(credential.get("ua") or ""), login_method=method,
+            )
+        else:
+            existing = _load_or_404(conn, account_id)
+            if existing.platform != platform:
+                raise ValueError("登录平台不匹配")
+            acct_store.save_credential(conn, account_id, credential, key=key)
+            acct_store.update_account(conn, account_id, login_method=method)
+        now = datetime.now(timezone.utc).isoformat()
+        acct_store.update_account(conn, account_id, status="active", last_ok=now, last_check=now, health_score=100.0)
+        acct_store.add_event(conn, account_id, "login", "平台登录成功，登录态已加密托管")
+        acct_store.log_keepalive(conn, account_id, layer="L1", ok=True, http_status=heartbeat.http_status, note="登录后校验通过")
+        return _account_public(_load_or_404(conn, account_id))
+
+    def _challenge_public(challenge: Any) -> dict[str, Any]:
+        """Serialize a challenge, converting image bytes to a browser-renderable data URL."""
+        import base64 as _base64
+
+        def safe(value: Any, key: str = "") -> Any:
+            if isinstance(value, bytes):
+                return "data:image/png;base64," + _base64.b64encode(value).decode("ascii")
+            if isinstance(value, dict):
+                return {str(k): safe(v, str(k)) for k, v in value.items() if str(k).lower() not in _LOGIN_SECRET_KEYS}
+            if isinstance(value, (list, tuple)):
+                return [safe(v, key) for v in value]
+            if value is None or isinstance(value, (str, int, float, bool)):
+                return value
+            return str(value)
+
+        return {
+            "challenge_id": challenge.challenge_id,
+            "platform": challenge.platform,
+            "method": challenge.method,
+            "status": challenge.status,
+            "message": challenge.message,
+            "expires_at": challenge.expires_at,
+            "data": safe(challenge.payload),
+        }
+
+    def _login_status_public(status: Any) -> dict[str, Any]:
+        """Persist successful credentials immediately and return a credential-free response."""
+        data = dict(status.data or {})
+        credential = data.pop("credential", None)
+        challenge_info = app.state.login_challenges.get(status.challenge_id)
+        if status.status == "success" and credential is None:
+            status.status = "failed"
+            status.message = "平台未返回可保存的登录态，请重新尝试"
+            data = {}
+        if status.status == "success" and credential is not None:
+            if not acct_importer.has_login_material(credential):
+                status.status = "failed"
+                status.message = "平台登录成功，但未返回可保存的登录态"
+                credential = None
+            else:
+                state = challenge_info or {}
+                conn = state.get("conn")
+                # The route passes its request-scoped connection in the challenge metadata.
+                if conn is None:
+                    status.status = "failed"
+                    status.message = "登录态保存失败，请重新登录"
+                else:
+                    try:
+                        platform = status.platform
+                        alias = state.get("alias") or (platform + " account")
+                        credential, heartbeat = _check_login_credential(platform, credential)
+                        if heartbeat.ok:
+                            account = _save_login_account(
+                                conn, platform, alias, state.get("method") or "protocol",
+                                credential, heartbeat, state.get("account_id"),
+                            )
+                            data = {"account": account}
+                            status.message = "登录成功，登录态已加密托管"
+                        else:
+                            status.status = "failed"
+                            status.message = "平台登录态校验未通过，请重新登录"
+                            data = {}
+                    except Exception:  # Never return vault/database exceptions that may contain inputs.
+                        status.status = "failed"
+                        status.message = "登录成功，但登录态保存失败，请重试"
+                        data = {}
+        if status.status in ("success", "failed"):
+            state = app.state.login_challenges.pop(status.challenge_id, None)
+            if state and state.get("flow") is not None:
+                try:
+                    state["flow"].close()
+                except Exception:
+                    pass
+        return {
+            "status": status.status,
+            "challenge_id": status.challenge_id,
+            "platform": status.platform,
+            "message": status.message,
+            "data": _challenge_public_data(data),
+        }
+
+    def _challenge_public_data(data: Any) -> Any:
+        """Safe JSON projection for login status data."""
+        if isinstance(data, dict):
+            return {str(k): _challenge_public_data(v) for k, v in data.items() if str(k).lower() not in _LOGIN_SECRET_KEYS}
+        if isinstance(data, (list, tuple)):
+            return [_challenge_public_data(v) for v in data]
+        if isinstance(data, bytes):
+            import base64 as _base64
+            return "data:image/png;base64," + _base64.b64encode(data).decode("ascii")
+        if data is None or isinstance(data, (str, int, float, bool)):
+            return data
+        return str(data)
+
+    @app.get("/api/accounts/login-methods/{platform}")
+    def account_login_methods(platform: str) -> dict[str, Any]:
+        """List protocol login methods and clearly identify incomplete methods."""
+        try:
+            normalized = acct_platforms.normalize_platform(platform)
+            flow = _make_login_flow(normalized)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="未知平台") from exc
+        try:
+            methods = [method.model_dump() for method in flow.login_methods()]
+            return {"platform": flow.platform, "methods": methods}
+        finally:
+            flow.close()
+
+    @app.post("/api/accounts/login/start")
+    async def start_account_login(request: Request) -> dict[str, Any]:
+        """Start a platform login challenge; credentials never enter logs or responses."""
+        _vault_key()  # Fail before requesting SMS/captcha if encrypted persistence is not configured.
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="请求格式错误") from None
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="请求格式错误")
+        try:
+            platform = acct_platforms.normalize_platform(str(body.get("platform") or ""))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="未知平台") from None
+        if platform not in acct_platforms.PLATFORMS:
+            raise HTTPException(status_code=400, detail="未知平台")
+        method = str(body.get("method") or "")
+        params = body.get("params") or {}
+        alias = str(body.get("alias") or "").strip()
+        _prune_login_challenges()
+        if len(app.state.login_challenges) >= 20:
+            raise HTTPException(status_code=429, detail="正在处理的登录过多，请稍后重试")
+        if not isinstance(params, dict) or not method:
+            raise HTTPException(status_code=400, detail="登录方式或参数无效")
+        flow = None
+        try:
+            flow = _make_login_flow(platform)
+            choices = {m.kind: m for m in flow.login_methods()}
+            choice = choices.get(method)
+            if choice is None or not choice.implemented or method == "import":
+                flow.close()
+                raise HTTPException(status_code=400, detail="该登录方式尚未完成，请选择已启用方式")
+            if method == "sms":
+                _check_login_sms_limit(platform, params)
+            challenge = await run_in_threadpool(flow.login_start, method, params)
+        except HTTPException:
+            if flow is not None:
+                flow.close()
+            raise
+        except NotImplementedError:
+            if flow is not None:
+                flow.close()
+            raise HTTPException(status_code=501, detail="该登录步骤尚未完成") from None
+        except Exception:
+            try:
+                if flow is not None:
+                    flow.close()
+            except Exception:
+                pass
+            raise HTTPException(status_code=400, detail="登录请求失败，请检查登录参数或稍后重试") from None
+        if challenge.status == "success":
+            # Login starts should not finish a session; persist only through submit/poll.
+            flow.close()
+            raise HTTPException(status_code=400, detail="登录流程返回状态无效，请重试")
+        if challenge.status == "failed":
+            flow.close()
+            return _challenge_public(challenge)
+        app.state.login_challenges[challenge.challenge_id] = {
+            "flow": flow,
+            "platform": platform,
+            "method": method,
+            "alias": alias,
+            "deadline": time.time() + 600,
+        }
+        return _challenge_public(challenge)
+
+    async def _advance_login(request: Request, challenge_id: str, operation: str) -> dict[str, Any]:
+        _prune_login_challenges()
+        state = app.state.login_challenges.get(challenge_id)
+        if state is None:
+            raise HTTPException(status_code=404, detail="登录挑战不存在或已结束")
+        try:
+            body = await request.json() if operation == "submit" else {}
+        except Exception:
+            raise HTTPException(status_code=400, detail="请求格式错误") from None
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="请求格式错误")
+        flow = state["flow"]
+        try:
+            if operation == "submit":
+                result = await run_in_threadpool(flow.login_submit, challenge_id, body)
+            else:
+                result = await run_in_threadpool(flow.login_poll, challenge_id)
+        except NotImplementedError:
+            state = app.state.login_challenges.pop(challenge_id, None)
+            if state and state.get("flow") is not None:
+                state["flow"].close()
+            raise HTTPException(status_code=501, detail="该登录后续步骤尚未完成") from None
+        except ValueError:
+            raise HTTPException(status_code=400, detail="登录输入无效或挑战已过期") from None
+        except Exception:
+            raise HTTPException(status_code=400, detail="登录请求失败，请重试") from None
+        # Attach request-scoped DB only for the immediate success persistence operation.
+        def finish() -> dict[str, Any]:
+            state["conn"] = db.connect(app.state.db_path)
+            try:
+                return _login_status_public(result)
+            finally:
+                conn = state.pop("conn", None)
+                if conn is not None:
+                    conn.close()
+        try:
+            return await run_in_threadpool(finish)
+        except Exception:
+            raise HTTPException(status_code=400, detail="登录态保存失败，请重试") from None
+
+    @app.post("/api/accounts/login/{challenge_id}/submit")
+    async def submit_account_login(challenge_id: str, request: Request) -> dict[str, Any]:
+        return await _advance_login(request, challenge_id, "submit")
+
+    @app.post("/api/accounts/login/{challenge_id}/poll")
+    async def poll_account_login(challenge_id: str, request: Request) -> dict[str, Any]:
+        return await _advance_login(request, challenge_id, "poll")
+
+    def _browser_manager() -> Any:
+        """Lazily create the local Obscura client manager; it never starts a browser binary."""
+        manager = app.state.browser_login_manager
+        if manager is None:
+            try:
+                from ..accounts.browser_login import BrowserLoginManager
+
+                manager = BrowserLoginManager()
+                app.state.browser_login_manager = manager
+            except Exception:
+                raise HTTPException(status_code=503, detail="Obscura 登录引擎未配置") from None
+        return manager
+
+    @app.get("/api/accounts/browser-login/health")
+    def browser_login_health() -> dict[str, Any]:
+        """Report whether the local Obscura CDP endpoint is reachable."""
+        try:
+            return _browser_manager().health()
+        except HTTPException:
+            return {"available": False, "engine": "obscura"}
+
+    @app.post("/api/accounts/browser-login/start")
+    async def start_browser_login(request: Request) -> dict[str, Any]:
+        _vault_key()
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="请求格式错误") from None
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="请求格式错误")
+        try:
+            platform = acct_platforms.normalize_platform(str(body.get("platform") or ""))
+            alias = str(body.get("alias") or "").strip()
+            manager = _browser_manager()
+            session = await run_in_threadpool(manager.start, platform)
+        except HTTPException:
+            raise
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except Exception:
+            raise HTTPException(status_code=503, detail="Obscura 登录会话启动失败") from None
+        app.state.browser_login_metadata[session["session_id"]] = {
+            "platform": platform,
+            "alias": alias,
+            "deadline": time.time() + 600,
+        }
+        return session
+
+    @app.get("/api/accounts/browser-login/{session_id}/snapshot")
+    async def browser_login_snapshot(session_id: str) -> dict[str, Any]:
+        metadata = app.state.browser_login_metadata.get(session_id)
+        if metadata is None or time.time() >= metadata.get("deadline", 0):
+            raise HTTPException(status_code=404, detail="登录会话不存在或已过期")
+        try:
+            return await run_in_threadpool(_browser_manager().snapshot, session_id)
+        except KeyError:
+            app.state.browser_login_metadata.pop(session_id, None)
+            raise HTTPException(status_code=404, detail="登录会话已过期") from None
+        except Exception:
+            raise HTTPException(status_code=503, detail="获取登录画面失败") from None
+
+    @app.post("/api/accounts/browser-login/{session_id}/interact")
+    async def browser_login_interact(session_id: str, request: Request) -> dict[str, Any]:
+        if session_id not in app.state.browser_login_metadata:
+            raise HTTPException(status_code=404, detail="登录会话不存在或已过期")
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="请求格式错误") from None
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="请求格式错误")
+        try:
+            return await run_in_threadpool(_browser_manager().interact, session_id, body)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="浏览器操作参数无效") from None
+        except KeyError:
+            raise HTTPException(status_code=404, detail="登录会话已过期") from None
+        except Exception:
+            raise HTTPException(status_code=503, detail="浏览器操作失败") from None
+
+    @app.post("/api/accounts/browser-login/{session_id}/finish")
+    async def finish_browser_login(
+        session_id: str,
+    ) -> dict[str, Any]:
+        metadata = app.state.browser_login_metadata.get(session_id)
+        if metadata is None or time.time() >= metadata.get("deadline", 0):
+            raise HTTPException(status_code=404, detail="登录会话不存在或已过期")
+        manager = _browser_manager()
+        try:
+            credential = await run_in_threadpool(manager.capture, session_id)
+            if not acct_importer.has_login_material(credential):
+                raise HTTPException(status_code=422, detail="尚未发现可托管的登录态，请先完成平台登录")
+            credential, heartbeat = await run_in_threadpool(
+                _check_login_credential, metadata["platform"], credential,
+            )
+            if not heartbeat.ok:
+                return {
+                    "status": "not_verified",
+                    "message": "已提取会话，但平台心跳未确认登录；请继续检查登录页面后重试。",
+                    "heartbeat": heartbeat.as_dict(),
+                }
+            conn = db.connect(app.state.db_path)
+            try:
+                account = _save_login_account(
+                    conn, metadata["platform"], metadata.get("alias", ""),
+                    "obscura", credential, heartbeat,
+                )
+            finally:
+                conn.close()
+            await run_in_threadpool(manager.close, session_id)
+            app.state.browser_login_metadata.pop(session_id, None)
+            return {"status": "success", "message": "登录成功，平台会话已加密托管", "account": account,
+                    "heartbeat": heartbeat.as_dict()}
+        except HTTPException:
+            raise
+        except KeyError:
+            app.state.browser_login_metadata.pop(session_id, None)
+            raise HTTPException(status_code=404, detail="登录会话已过期") from None
+        except Exception:
+            raise HTTPException(status_code=503, detail="提取或校验登录态失败，请确认平台已登录后重试") from None
+
+    @app.post("/api/accounts/browser-login/{session_id}/cancel", status_code=204)
+    async def cancel_browser_login(session_id: str) -> Response:
+        app.state.browser_login_metadata.pop(session_id, None)
+        try:
+            await run_in_threadpool(_browser_manager().close, session_id)
+        except KeyError:
+            pass
+        except Exception:
+            pass
+        return Response(status_code=204)
 
     @app.get("/api/accounts")
     def list_accounts(

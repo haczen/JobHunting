@@ -15,7 +15,7 @@ class YupaoLoginFlow(LoginFlow):
     def login_methods(self) -> list[LoginMethod]:
         return [LoginMethod(kind="sms", label="短信验证码", fields=["tel", "biz", "headers"], requires_captcha=True,
                             note="滑块由本人完成，签名头需调用方提供"),
-                LoginMethod(kind="qrcode", label="App 扫码", fields=["headers"], note="轮询接口需补抓"),
+                LoginMethod(kind="qrcode", label="App 扫码", fields=["headers"], implemented=False, note="扫码轮询接口需补抓"),
                 LoginMethod(kind="password", label="账号密码", implemented=False), LoginMethod(kind="import", label="导入登录态")]
 
     def login_start(self, method: str, params: Mapping[str, Any]) -> LoginChallenge:

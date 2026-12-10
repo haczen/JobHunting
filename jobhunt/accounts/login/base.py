@@ -9,6 +9,7 @@ from typing import Any, Callable, Mapping
 
 import httpx
 
+from ...config import DEFAULT_USER_AGENT
 from ..importer import import_credential
 from ..models import LoginChallenge, LoginMethod, LoginStatus
 
@@ -18,7 +19,14 @@ class LoginFlow(ABC):
 
     def __init__(self, client: httpx.Client | None = None, *, clock: Callable[[], float] = time.time,
                  ttl: float = 300, sms_cooldown: float = 60, sms_daily_limit: int = 10) -> None:
-        self.client = client if client is not None else httpx.Client(timeout=30)
+        self.client = client if client is not None else httpx.Client(
+            timeout=30,
+            headers={
+                "User-Agent": DEFAULT_USER_AGENT,
+                "Accept": "application/json, text/plain, */*",
+            },
+            follow_redirects=True,
+        )
         self._owns_client = client is None
         self.clock = clock
         self.ttl = ttl
@@ -81,7 +89,8 @@ class LoginFlow(ABC):
     def _success(self, challenge: LoginChallenge, *, headers: Mapping[str, Any] | None = None) -> LoginStatus:
         """凭证仅在成功回执中出现；调用方须立即加密存储，勿公开回执。"""
         cred = import_credential(self.platform, headers=headers or {},
-            cookie="; ".join(f"{k}={v}" for k, v in self.client.cookies.items()))
+            cookie="; ".join(f"{k}={v}" for k, v in self.client.cookies.items()),
+            ua=str(self.client.headers.get("user-agent") or ""))
         self._private.pop(challenge.challenge_id, None)
         return self._change(challenge, "success", {"credential": cred})
 

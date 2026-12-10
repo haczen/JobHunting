@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobHunting 看板</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e222b;
+    --line: #2a2f3a;
+    --fg: #e6e8ee;
+    --muted: #8b93a5;
+    --accent: #5b9dff;
+    --ok: #3ddc97;
+    --warn: #ffb020;
+    --bad: #ff5d5d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/1.55 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  header {
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  header h1 { margin: 0; font-size: 17px; font-weight: 600; }
+  header .hint { color: var(--muted); font-size: 12px; }
+  nav {
+    display: flex;
+    gap: 6px;
+    padding: 12px 22px 0;
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  nav button {
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    padding: 8px 14px;
+    font-size: 14px;
+    cursor: pointer;
+    border-radius: 6px 6px 0 0;
+  }
+  nav button:hover { color: var(--fg); background: var(--panel); }
+  nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  main { padding: 18px 22px 60px; }
+  section { display: none; }
+  section.active { display: block; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  input, select, textarea {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--fg);
+    border-radius: 6px;
+    padding: 7px 9px;
+    font: inherit;
+    min-width: 110px;
+  }
+  textarea { min-height: 80px; resize: vertical; width: 100%; }
+  button.btn {
+    background: var(--accent);
+    color: #06111f;
+    border: 0;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.btn.ghost {
+    background: transparent;
+    color: var(--fg);
+    border: 1px solid var(--line);
+    font-weight: 400;
+  }
+  button.btn.danger { background: var(--bad); color: #1a0505; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  tbody tr:hover { background: var(--panel-2); }
+  .score { font-weight: 700; }
+  .score.hi { color: var(--ok); }
+  .score.mid { color: var(--warn); }
+  .score.lo { color: var(--bad); }
+  .tag {
+    display: inline-block;
+    padding: 1px 7px;
+    margin: 1px 4px 1px 0;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .tag.hit { color: var(--ok); border-color: rgba(61,220,151,.4); }
+  .tag.miss { color: var(--bad); border-color: rgba(255,93,93,.4); }
+  .muted { color: var(--muted); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+  .card {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 12px 14px;
+  }
+  .card .k { font-size: 12px; color: var(--muted); }
+  .card .v { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  pre {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 60vh;
+  }
+  .empty { color: var(--muted); padding: 14px 4px; }
+  .err { color: var(--bad); font-size: 13px; }
+  .list-item {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: var(--panel-2);
+  }
+  .list-item .head { display: flex; justify-content: space-between; gap: 10px; }
+  .list-item .title { font-weight: 600; }
+  .inline-actions { display: flex; gap: 6px; }
+  .inline-actions button { font-size: 12px; padding: 3px 8px; }
+  .account-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .account-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 14px; }
+  .account-card .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .account-card .title { font-weight: 600; font-size: 15px; }
+  .status-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+  .status-dot.active { background: var(--ok); }
+  .status-dot.expiring, .status-dot.limited { background: var(--warn); }
+  .status-dot.need_login, .status-dot.captcha, .status-dot.disabled { background: var(--bad); }
+  .account-meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; margin: 10px 0; font-size: 12px; }
+  .account-meta .k { color: var(--muted); }
+  .account-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .account-actions button { font-size: 12px; padding: 4px 8px; }
+  .timeline { border-left: 2px solid var(--line); margin: 10px 0 0 5px; padding-left: 15px; }
+  .timeline-item { position: relative; padding: 3px 0 12px; font-size: 12px; }
+  .timeline-item::before { content: ""; position: absolute; left: -21px; top: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+  .timeline-item.bad::before { background: var(--bad); }
+  .timeline-item .ts { color: var(--muted); }
+  #toast {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    padding: 10px 14px;
+    border-radius: 8px;
+    display: none;
+    max-width: 360px;
+    font-size: 13px;
+    z-index: 10;
+  }
+  #toast.show { display: block; }
+  #toast.err { border-left-color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>JobHunting 看板</h1>
+  <span class="hint">本地 SQLite · 综合分排序 · 无构建单页</span>
+</header>
+
+<nav id="tabs">
+  <button data-tab="jobs" class="active">岗位</button>
+  <button data-tab="profile">画像</button>
+  <button data-tab="resume">简历</button>
+  <button data-tab="accounts">账号</button>
+  <button data-tab="stats">统计</button>
+</nav>
+
+<main>
+  <!-- 岗位 -->
+  <section id="tab-jobs" class="active">
+    <div class="panel">
+      <div class="row">
+        <div class="field"><label>城市</label><input id="f-city" placeholder="如 上海"></div>
+        <div class="field"><label>关键词</label><input id="f-keyword" placeholder="标题/公司/JD"></div>
+        <div class="field"><label>期望月薪下限</label><input id="f-salary" type="number" min="0" step="500" placeholder="如 8000"></div>
+        <div class="field"><label>最低综合分</label><input id="f-score" type="number" min="0" max="100" step="1" placeholder="如 60"></div>
+        <div class="field"><label>意向</label><select id="f-intent"><option value="">（自动）</option></select></div>
+        <div class="field"><label>条数</label><input id="f-limit" type="number" min="1" max="500" value="50"></div>
+        <button class="btn" id="f-search">查询</button>
+        <button class="btn ghost" id="f-reset">重置</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="muted" id="jobs-summary">—</div>
+      <div style="overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>综合分</th><th>职位</th><th>公司</th><th>薪资</th>
+              <th>城市</th><th>经验/学历</th><th>技能命中</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="jobs-body"></tbody>
+        </table>
+      </div>
+      <div id="jobs-empty" class="empty" style="display:none">暂无岗位, 先运行嗅探或调整筛选条件。</div>
+    </div>
+  </section>
+
+  <!-- 画像 -->
+  <section id="tab-profile">
+    <div class="panel">
+      <h3 style="margin:0 0 10px">技能</h3>
+      <div class="row">
+        <div class="field"><label>技能</label><input id="s-skill" placeholder="如 Python"></div>
+        <div class="field"><label>熟练度</label><input id="s-level" placeholder="如 熟练"></div>
+        <div class="field"><label>年限</label><input id="s-years" type="number" min="0" step="0.5"></div>
+        <div class="field"><label>佐证</label><input id="s-evidence" placeholder="如 5 年后端开发"></div>
+        <button class="btn" id="s-add">新增技能</button>
+      </div>
+      <div id="skills-list" style="margin-top:14px"></div>
+    </div>
+
+    <div class="panel">
+      <h3 style="margin:0 0 10px">经历</h3>
+      <div class="row">
+        <div class="field"><label>类型</label>
+          <select id="i-kind">
+            <option value="work">工作</option>
+            <option value="project">项目</option>
+            <option value="edu">教育</option>
+          </select>
+        </div>
+        <div class="field"><label>标题</label><input id="i-title" placeholder="如 后端工程师"></div>
+        <div class="field"><label>开始</label><input id="i-start" placeholder="2020-01"></div>
+        <div class="field"><label>结束</label><input id="i-end" placeholder="2024-06"></div>
+        <div class="field" style="flex:1;min-width:220px"><label>技能(逗号分隔)</label><input id="i-skills" placeholder="Python, FastAPI"></div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>正文</label><textarea id="i-body" placeholder="只写真实做过的事"></textarea></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="i-add">新增经历</button></div>
+      <div id="items-list" style="margin-top:14px"></div>
+    </div>
+  </section>
+
+  <!-- 简历 -->
+  <section id="tab-resume">
+    <div class="panel">
+      <div class="row">
+        <div class="field"><label>平台</label><input id="r-platform" placeholder="如 job51"></div>
+        <div class="field"><label>职位 ID</label><input id="r-jobid" placeholder="如 123456"></div>
+        <div class="field"><label>最多条目</label><input id="r-max" type="number" min="0" max="50" value="6"></div>
+        <div class="field"><label>标题</label><input id="r-title" value="个人简历"></div>
+        <div class="field"><label>LLM 改写</label>
+          <select id="r-llm"><option value="false">否（原文）</option><option value="true">是</option></select>
+        </div>
+        <button class="btn" id="r-gen">生成简历</button>
+      </div>
+      <div class="muted" id="r-meta" style="margin-top:10px">—</div>
+    </div>
+    <div class="panel"><pre id="r-out">尚未生成。</pre></div>
+  </section>
+
+  <!-- 账号 -->
+  <section id="tab-accounts">
+    <div class="panel">
+      <div class="row">
+        <div class="field"><label>平台筛选</label><select id="a-platform"><option value="">全部平台</option><option value="job51">51job</option><option value="zhipin">Boss直聘</option><option value="zhaopin">智联</option><option value="wuba58">58同城</option><option value="yupao">鱼泡</option></select></div>
+        <button class="btn" id="a-refresh">刷新</button>
+        <button class="btn danger" id="a-pause-all">一键暂停所有自动动作</button>
+        <button class="btn ghost" id="a-resume-all" style="display:none">恢复所有自动动作</button>
+      </div>
+      <div class="muted" id="a-global-status" style="margin-top:8px">自动动作: 运行中 · 仅展示状态, 不展示任何凭证内容。</div>
+    </div>
+    <div class="panel">
+      <h3 style="margin:0 0 10px">添加账号 · 导入登录态</h3>
+      <div class="row">
+        <div class="field"><label>平台</label><select id="a-add-platform"><option value="zhipin">Boss直聘</option><option value="zhaopin">智联</option><option value="job51">51job</option><option value="wuba58">58同城</option><option value="yupao">鱼泡</option></select></div>
+        <div class="field"><label>别名</label><input id="a-add-alias" placeholder="如 boss-主号"></div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>粘贴 Cookie (如 wt2=...; __zp_stoken__=...)</label><textarea id="a-add-cookie" placeholder="只在本机加密保存, 不在页面显示" autocomplete="off" spellcheck="false"></textarea></div>
+      <div class="field" style="margin-top:10px"><label>或粘贴 Token 请求头 (如 token=... 或 usertoken=...)</label><textarea id="a-add-headers" placeholder="每行 key=value, 与 Cookie 可同时填写" autocomplete="off" spellcheck="false"></textarea></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="a-add">导入并加密保存</button></div>
+    </div>
+    <div class="panel">
+      <h3 style="margin:0 0 10px">账号卡片</h3>
+      <div class="account-grid" id="accounts-cards"></div>
+      <div id="accounts-empty" class="empty" style="display:none">暂无账号。</div>
+    </div>
+    <div class="panel">
+      <h3 style="margin:0 0 10px">保活时间线与告警</h3>
+      <div class="muted" id="a-timeline-title">点击账号卡片的「时间线」查看。</div>
+      <div class="timeline" id="a-timeline"></div>
+    </div>
+  </section>
+
+  <!-- 统计 -->
+  <section id="tab-stats">
+    <div class="panel">
+      <div class="row"><button class="btn" id="st-refresh">刷新统计</button></div>
+      <div class="cards" id="st-cards" style="margin-top:14px"></div>
+    </div>
+    <div class="panel">
+      <h3 style="margin:0 0 10px">按平台</h3>
+      <div id="st-platforms" class="muted">—</div>
+    </div>
+    <div class="panel">
+      <h3 style="margin:0 0 10px">城市分布 Top 10</h3>
+      <div id="st-cities" class="muted">—</div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var state = { intents: [], jobs: [] };
+
+  function $(id) { return document.getElementById(id); }
+
+  function toast(msg, isErr) {
+    var el = $("toast");
+    el.textContent = msg;
+    el.className = "show" + (isErr ? " err" : "");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.className = ""; }, 3200);
+  }
+
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function api(path, options) {
+    var opts = options || {};
+    opts.headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+    return fetch(path, opts).then(function (resp) {
+      if (resp.status === 204) return null;
+      return resp.text().then(function (text) {
+        var data = null;
+        if (text) {
+          try { data = JSON.parse(text); } catch (e) { data = text; }
+        }
+        if (!resp.ok) {
+          var detail = data && data.detail ? data.detail : (text || resp.statusText);
+          throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+        }
+        return data;
+      });
+    });
+  }
+
+  function scoreClass(score) {
+    if (score == null) return "";
+    if (score >= 70) return "hi";
+    if (score >= 45) return "mid";
+    return "lo";
+  }
+
+  // -- 标签页 -------------------------------------------------------------
+
+  var loaders = {
+    jobs: loadJobs,
+    profile: loadProfile,
+    resume: loadIntents,
+    accounts: loadAccounts,
+    stats: loadStats
+  };
+
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (btn) {
+    btn.addEventListener("click", function () {
+      var tab = btn.getAttribute("data-tab");
+      Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("main section"), function (sec) {
+        sec.classList.toggle("active", sec.id === "tab-" + tab);
+      });
+      if (loaders[tab]) loaders[tab]();
+    });
+  });
+
+  // -- 岗位 ---------------------------------------------------------------
+
+  function jobQuery() {
+    var params = new URLSearchParams();
+    var city = $("f-city").value.trim();
+    var keyword = $("f-keyword").value.trim();
+    var salary = $("f-salary").value.trim();
+    var minScore = $("f-score").value.trim();
+    var intent = $("f-intent").value;
+    var limit = $("f-limit").value.trim();
+    if (city) params.set("city", city);
+    if (keyword) params.set("keyword", keyword);
+    if (salary) params.set("salary_min", salary);
+    if (minScore) params.set("min_score", minScore);
+    if (intent) params.set("intent_id", intent);
+    if (limit) params.set("limit", limit);
+    return params.toString();
+  }
+
+  function loadJobs() {
+    var query = jobQuery();
+    api("/api/jobs" + (query ? "?" + query : "")).then(function (data) {
+      state.jobs = data.items || [];
+      var body = $("jobs-body");
+      body.innerHTML = state.jobs.map(function (job) {
+        var hits = (job.hit_skills || []).map(function (s) {
+          return '<span class="tag hit">' + esc(s) + "</span>";
+        }).join("");
+        var misses = (job.missing_skills || []).map(function (s) {
+          return '<span class="tag miss">' + esc(s) + "</span>";
+        }).join("");
+        var salary = job.salary_text || (
+          job.salary_min || job.salary_max
+            ? (job.salary_min || "?") + "-" + (job.salary_max || "?")
+            : "面议"
+        );
+        var fit = [job.experience, job.degree].filter(Boolean).join(" / ") || "不限";
+        return "<tr>" +
+          '<td><span class="score ' + scoreClass(job.score) + '">' +
+            (job.score == null ? "-" : job.score) + "</span></td>" +
+          "<td><div>" + esc(job.title) + "</div>" +
+            '<div class="muted">' + esc(job.platform) + " · " + esc(job.job_id) + "</div></td>" +
+          "<td>" + esc(job.company) + "</td>" +
+          "<td>" + esc(salary) + "</td>" +
+          "<td>" + esc(job.city || job.district) + "</td>" +
+          "<td>" + esc(fit) + "</td>" +
+          "<td>" + (hits + misses || '<span class="muted">—</span>') + "</td>" +
+          '<td><div class="inline-actions">' +
+            '<button class="btn ghost" data-detail="' + esc(job.platform) + "|" + esc(job.job_id) + '">详情</button>' +
+            '<button class="btn ghost" data-resume="' + esc(job.platform) + "|" + esc(job.job_id) + '">简历</button>' +
+          "</div></td>" +
+        "</tr>";
+      }).join("");
+      $("jobs-empty").style.display = state.jobs.length ? "none" : "block";
+      $("jobs-summary").textContent = "共 " + data.total + " 条匹配, 当前显示 " +
+        state.jobs.length + " 条 (offset " + data.offset + ", 意向 " +
+        (data.intent_id == null ? "无" : "#" + data.intent_id) + ")";
+    }).catch(function (err) { toast("岗位加载失败: " + err.message, true); });
+  }
+
+  function analysisLines(a) {
+    if (!a) return ["【智能分析】暂无分析"];
+    var out = ["【智能分析】结论: " + (a.verdict || "-") + (a.conclusion ? " — " + a.conclusion : "")];
+    var risk = a.risk || {};
+    out.push("风险分: " + (risk.score == null ? "-" : risk.score) + " (越高越危险)");
+    (risk.rules || []).forEach(function (r) {
+      out.push("  · " + (r.id || "") + " " + (r.description || "") + " (+" + (r.weight || 0) + ")");
+    });
+    var s = a.salary || {};
+    out.push("薪资核对: " + (s.level || "-") +
+      (s.percentile != null ? ", 分位 " + s.percentile : "") +
+      (s.sample_size != null ? ", 样本 " + s.sample_size : "") +
+      (s.reason ? " (" + s.reason + ")" : ""));
+    var jd = a.jd || {};
+    (jd.hidden_signals || []).forEach(function (h) {
+      out.push("JD 信号: " + (typeof h === "string" ? h : [h.word, h.meaning].filter(Boolean).join(" = ")));
+    });
+    if (jd.summary) out.push("JD 摘要: " + (typeof jd.summary === "string" ? jd.summary : JSON.stringify(jd.summary)));
+    (a.changes || []).forEach(function (c) {
+      out.push("变更: " + (c.kind || "") + " " + (c.detail || c.payload || ""));
+    });
+    (a.reasons || []).forEach(function (r) { out.push("理由: " + r); });
+    return out;
+  }
+
+  $("jobs-body").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button");
+    if (!btn) return;
+    var detail = btn.getAttribute("data-detail");
+    var resume = btn.getAttribute("data-resume");
+    if (detail) {
+      var parts = detail.split("|");
+      api("/api/jobs/" + encodeURIComponent(parts[0]) + "/" + encodeURIComponent(parts[1]))
+        .then(function (job) {
+          var lines = [
+            job.title + " · " + job.company,
+            "平台: " + job.platform + " / " + job.job_id,
+            "薪资: " + (job.salary_text || "面议"),
+            "城市: " + (job.city || job.district || "-"),
+            "经验/学历: " + [job.experience, job.degree].filter(Boolean).join(" / "),
+            "综合分: " + job.score,
+            "命中技能: " + (job.hit_skills.join(", ") || "无"),
+            "缺失技能: " + (job.missing_skills.join(", ") || "无"),
+            "推荐理由: " + (job.reasons.join("; ") || "无"),
+            "链接: " + (job.url || "-"),
+            ""
+          ].concat(analysisLines(job.analysis), ["", job.jd_text || "(无 JD 原文)"]);
+          $("r-platform").value = job.platform;
+          $("r-jobid").value = job.job_id;
+          $("r-out").textContent = lines.join("\n");
+          switchTab("resume");
+          toast("已载入职位详情");
+        })
+        .catch(function (err) { toast("详情加载失败: " + err.message, true); });
+    } else if (resume) {
+      var pair = resume.split("|");
+      $("r-platform").value = pair[0];
+      $("r-jobid").value = pair[1];
+      switchTab("resume");
+      generateResume();
+    }
+  });
+
+  function switchTab(tab) {
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) {
+      b.classList.toggle("active", b.getAttribute("data-tab") === tab);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("main section"), function (sec) {
+      sec.classList.toggle("active", sec.id === "tab-" + tab);
+    });
+  }
+
+  $("f-search").addEventListener("click", loadJobs);
+  $("f-reset").addEventListener("click", function () {
+    ["f-city", "f-keyword", "f-salary", "f-score", "f-limit"].forEach(function (id) {
+      $(id).value = "";
+    });
+    $("f-limit").value = "50";
+    $("f-intent").value = "";
+    loadJobs();
+  });
+
+  // -- 意向下拉 -----------------------------------------------------------
+
+  function loadIntents() {
+    api("/api/intents").then(function (data) {
+      state.intents = data.items || [];
+      var select = $("f-intent");
+      var current = select.value;
+      select.innerHTML = '<option value="">（自动）</option>' + state.intents.map(function (it) {
+        var label = "#" + it.id + " " + (it.keyword || "不限") +
+          (it.city ? " · " + it.city : "") +
+          (it.salary_min ? " · ≥" + it.salary_min : "");
+        return '<option value="' + esc(it.id) + '">' + esc(label) + "</option>";
+      }).join("");
+      select.value = current;
+    }).catch(function (err) { toast("意向加载失败: " + err.message, true); });
+  }
+
+  // -- 画像 ---------------------------------------------------------------
+
+  function loadProfile() {
+    api("/api/profile").then(function (data) {
+      var skills = data.skills || [];
+      var items = data.items || [];
+      $("skills-list").innerHTML = skills.length ? skills.map(function (s) {
+        return '<div class="list-item"><div class="head"><div class="title">' + esc(s.skill) +
+          (s.level ? ' <span class="tag">' + esc(s.level) + "</span>" : "") +
+          (s.years != null ? ' <span class="tag">' + esc(s.years) + " 年</span>" : "") +
+          "</div><div class=\"inline-actions\">" +
+          '<button class="btn danger" data-del-skill="' + esc(s.id) + '">删除</button>' +
+          "</div></div>" +
+          (s.evidence ? '<div class="muted">' + esc(s.evidence) + "</div>" : "") +
+          "</div>";
+      }).join("") : '<div class="empty">暂无技能。</div>';
+
+      $("items-list").innerHTML = items.length ? items.map(function (it) {
+        return '<div class="list-item"><div class="head"><div class="title">' +
+          '<span class="tag">' + esc(it.kind) + "</span> " + esc(it.title) +
+          (it.start || it.end ? ' <span class="muted">(' + esc(it.start) + " - " + esc(it.end) + ")</span>" : "") +
+          "</div><div class=\"inline-actions\">" +
+          '<button class="btn danger" data-del-item="' + esc(it.id) + '">删除</button>' +
+          "</div></div>" +
+          '<div style="margin-top:6px">' + esc(it.body) + "</div>" +
+          ((it.skills || []).length ? '<div style="margin-top:6px">' + it.skills.map(function (k) {
+            return '<span class="tag">' + esc(k) + "</span>";
+          }).join("") + "</div>" : "") +
+          "</div>";
+      }).join("") : '<div class="empty">暂无经历。</div>';
+    }).catch(function (err) { toast("画像加载失败: " + err.message, true); });
+  }
+
+  $("s-add").addEventListener("click", function () {
+    var skill = $("s-skill").value.trim();
+    if (!skill) { toast("请填写技能名", true); return; }
+    var years = $("s-years").value.trim();
+    api("/api/profile/skills", {
+      method: "POST",
+      body: JSON.stringify({
+        skill: skill,
+        level: $("s-level").value.trim(),
+        years: years ? Number(years) : null,
+        evidence: $("s-evidence").value.trim()
+      })
+    }).then(function () {
+      $("s-skill").value = "";
+      $("s-level").value = "";
+      $("s-years").value = "";
+      $("s-evidence").value = "";
+      toast("技能已新增");
+      loadProfile();
+    }).catch(function (err) { toast("新增失败: " + err.message, true); });
+  });
+
+  $("i-add").addEventListener("click", function () {
+    var title = $("i-title").value.trim();
+    var body = $("i-body").value.trim();
+    if (!title && !body) { toast("标题或正文至少填一个", true); return; }
+    var skills = $("i-skills").value.split(/[,，]/).map(function (s) {
+      return s.trim();
+    }).filter(Boolean);
+    api("/api/profile/items", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: $("i-kind").value,
+        title: title,
+        body: body,
+        skills: skills,
+        start: $("i-start").value.trim(),
+        end: $("i-end").value.trim()
+      })
+    }).then(function () {
+      $("i-title").value = "";
+      $("i-body").value = "";
+      $("i-skills").value = "";
+      $("i-start").value = "";
+      $("i-end").value = "";
+      toast("经历已新增");
+      loadProfile();
+    }).catch(function (err) { toast("新增失败: " + err.message, true); });
+  });
+
+  $("skills-list").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-del-skill]");
+    if (!btn) return;
+    var id = btn.getAttribute("data-del-skill");
+    api("/api/profile/skills/" + encodeURIComponent(id), { method: "DELETE" })
+      .then(function () { toast("技能已删除"); loadProfile(); })
+      .catch(function (err) { toast("删除失败: " + err.message, true); });
+  });
+
+  $("items-list").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-del-item]");
+    if (!btn) return;
+    var id = btn.getAttribute("data-del-item");
+    api("/api/profile/items/" + encodeURIComponent(id), { method: "DELETE" })
+      .then(function () { toast("经历已删除"); loadProfile(); })
+      .catch(function (err) { toast("删除失败: " + err.message, true); });
+  });
+
+  // -- 简历 ---------------------------------------------------------------
+
+  function generateResume() {
+    var platform = $("r-platform").value.trim();
+    var jobId = $("r-jobid").value.trim();
+    if (!platform || !jobId) { toast("请填写平台与职位 ID", true); return; }
+    var maxItems = Number($("r-max").value || 6);
+    api("/api/resume", {
+      method: "POST",
+      body: JSON.stringify({
+        platform: platform,
+        job_id: jobId,
+        use_llm: $("r-llm").value === "true",
+        max_items: maxItems,
+        title: $("r-title").value.trim() || "个人简历"
+      })
+    }).then(function (data) {
+      $("r-out").textContent = data.markdown;
+      $("r-meta").textContent = "版本 #" + data.version_id +
+        " · LLM 改写: " + (data.used_llm ? "是" : "否") +
+        (data.fallback_reason ? " · 回退原因: " + data.fallback_reason : "");
+      toast("简历已生成");
+    }).catch(function (err) { toast("生成失败: " + err.message, true); });
+  }
+
+  $("r-gen").addEventListener("click", generateResume);
+
+  // -- 账号 ---------------------------------------------------------------
+
+  var accountNames = { zhipin: "Boss直聘", zhaopin: "智联", job51: "51job", wuba58: "58同城", yupao: "鱼泡" };
+  var statusNames = { active: "正常", expiring: "即将失效", need_login: "需重新登录", captcha: "验证码", limited: "受限", disabled: "已暂停" };
+
+  function sinceTime(value) {
+    if (!value) return "尚未保活";
+    var ms = Date.now() - new Date(value).getTime();
+    if (!isFinite(ms) || ms < 0) return String(value);
+    var mins = Math.floor(ms / 60000);
+    if (mins < 1) return "刚刚";
+    if (mins < 60) return mins + " 分钟前";
+    var hours = Math.floor(mins / 60);
+    if (hours < 24) return hours + " 小时前";
+    return Math.floor(hours / 24) + " 天前";
+  }
+
+  function quotaText(a) {
+    var used = a.used_today || {};
+    var quota = a.daily_quota || {};
+    var names = { search: "搜索", detail: "详情", greet: "招呼", apply: "投递" };
+    return Object.keys(names).map(function (key) {
+      return names[key] + " " + esc(used[key] || 0) + "/" + esc(quota[key] || 0);
+    }).join(" · ");
+  }
+
+  function loadAccounts() {
+    var platform = $("a-platform").value.trim();
+    api("/api/accounts" + (platform ? "?platform=" + encodeURIComponent(platform) : ""))
+      .then(function (data) {
+        var items = data.items || [];
+        $("a-global-status").textContent = data.paused
+          ? "自动动作: 已暂停" + (data.pause_reason ? " · " + data.pause_reason : "")
+          : "自动动作: 运行中 · 仅展示状态, 不展示任何凭证内容。";
+        $("a-pause-all").style.display = data.paused ? "none" : "inline-block";
+        $("a-resume-all").style.display = data.paused ? "inline-block" : "none";
+        $("accounts-cards").innerHTML = items.map(function (a) {
+          var status = a.status || "unknown";
+          var statusClass = Object.prototype.hasOwnProperty.call(statusNames, status) ? status : "";
+          return '<div class="account-card"><div class="head"><div class="title">' +
+            esc(accountNames[a.platform] || a.platform) + " · " + esc(a.alias || "#" + a.id) +
+            '</div><span class="muted">#' + esc(a.id) + '</span></div>' +
+            '<div class="account-meta"><div><span class="k">状态 </span><span class="status-dot ' + statusClass + '"></span>' +
+            esc(statusNames[status] || status) + '</div><div><span class="k">健康分 </span>' + esc(a.health_score) + '</div>' +
+            '<div><span class="k">上次保活 </span>' + esc(sinceTime(a.last_ok || a.last_check)) + '</div>' +
+            '<div><span class="k">已存凭证 </span>' + (a.has_credential ? "是" : "否") + '</div></div>' +
+            '<div class="muted" style="font-size:12px;margin-bottom:10px">今日用量: ' + quotaText(a) + '</div>' +
+            '<div class="account-actions">' +
+            '<button class="btn ghost" data-a-action="heartbeat" data-a-id="' + esc(a.id) + '">立即保活</button>' +
+            (status === "disabled"
+              ? '<button class="btn ghost" data-a-action="resume" data-a-id="' + esc(a.id) + '">恢复</button>'
+              : '<button class="btn ghost" data-a-action="pause" data-a-id="' + esc(a.id) + '">暂停</button>') +
+            '<button class="btn ghost" data-a-action="edit" data-a-id="' + esc(a.id) + '">修改</button>' +
+            '<button class="btn ghost" data-a-action="timeline" data-a-id="' + esc(a.id) + '">时间线</button>' +
+            '<button class="btn danger" data-a-action="delete" data-a-id="' + esc(a.id) + '">删除</button>' +
+            '</div></div>';
+        }).join("");
+        $("accounts-empty").style.display = items.length ? "none" : "block";
+      }).catch(function (err) { toast("账号加载失败: " + err.message, true); });
+  }
+
+  function parseHeaders(raw) {
+    var headers = {};
+    raw.split(/\r?\n/).forEach(function (line) {
+      var match = line.trim().match(/^([^:=\s]+)\s*[:=]\s*(.+)$/);
+      if (match) headers[match[1]] = match[2].trim();
+    });
+    return headers;
+  }
+
+  $("a-add").addEventListener("click", function () {
+    var platform = $("a-add-platform").value;
+    var alias = $("a-add-alias").value.trim();
+    var cookie = $("a-add-cookie").value.trim();
+    var headers = parseHeaders($("a-add-headers").value);
+    if (!cookie && !Object.keys(headers).length) { toast("请粘贴 Cookie 或 Token 请求头", true); return; }
+    api("/api/accounts", { method: "POST", body: JSON.stringify({ platform: platform, alias: alias, cookie: cookie, headers: headers }) })
+      .then(function () {
+        $("a-add-cookie").value = "";
+        $("a-add-headers").value = "";
+        $("a-add-alias").value = "";
+        toast("账号已导入并加密保存");
+        loadAccounts();
+      }).catch(function (err) { toast("导入失败: " + err.message, true); });
+  });
+
+  function showAccountTimeline(id) {
+    Promise.all([
+      api("/api/accounts/" + encodeURIComponent(id) + "/events"),
+      api("/api/accounts/" + encodeURIComponent(id) + "/keepalive-log")
+    ]).then(function (results) {
+      var entries = (results[0].items || []).map(function (e) {
+        return { ts: e.ts, kind: "event", ok: e.kind !== "expired" && e.kind !== "captcha" && e.kind !== "limited", label: e.kind, detail: e.detail };
+      }).concat((results[1].items || []).map(function (e) {
+        return { ts: e.ts, kind: "keepalive", ok: e.ok, label: e.ok ? "保活成功" : "保活失败", detail: "L1 · HTTP " + (e.http_status == null ? "-" : e.http_status) + " · " + (e.note || "") };
+      }));
+      entries.sort(function (a, b) { return String(b.ts).localeCompare(String(a.ts)); });
+      $("a-timeline-title").textContent = "账号 #" + id + " · 最近 " + entries.length + " 条事件 / 保活日志";
+      $("a-timeline").innerHTML = entries.length ? entries.slice(0, 50).map(function (e) {
+        return '<div class="timeline-item' + (e.ok ? '' : ' bad') + '"><span class="ts">' + esc(e.ts) + '</span> · <strong>' +
+          esc(e.label) + '</strong><div>' + esc(e.detail) + '</div></div>';
+      }).join("") : '<div class="empty">暂无保活记录。</div>';
+    }).catch(function (err) { toast("时间线加载失败: " + err.message, true); });
+  }
+
+  $("accounts-cards").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-a-action]");
+    if (!btn) return;
+    var id = btn.getAttribute("data-a-id");
+    var action = btn.getAttribute("data-a-action");
+    var path = "/api/accounts/" + encodeURIComponent(id);
+    if (action === "timeline") { showAccountTimeline(id); return; }
+    if (action === "edit") {
+      var alias = prompt("账号别名 (留空也可保存)", "");
+      if (alias === null) return;
+      var quotaRaw = prompt("每日配额 JSON (如 {\"search\":60,\"detail\":200,\"greet\":20,\"apply\":10}); 留空不修改", "");
+      if (quotaRaw === null) return;
+      var proxy = prompt("代理地址 (留空则清除)", "");
+      if (proxy === null) return;
+      var tagsRaw = prompt("标签 (逗号分隔)", "");
+      if (tagsRaw === null) return;
+      var update = { alias: alias, proxy: proxy, tags: tagsRaw.split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean) };
+      if (quotaRaw.trim()) {
+        try { update.daily_quota = JSON.parse(quotaRaw); } catch (err) { toast("配额 JSON 格式不正确", true); return; }
+      }
+      api(path, { method: "PUT", body: JSON.stringify(update) })
+        .then(function () { toast("账号已更新"); loadAccounts(); })
+        .catch(function (err) { toast("更新失败: " + err.message, true); });
+      return;
+    }
+    if (action === "delete" && !confirm("确定删除该账号及其加密凭证和所有日志吗？")) return;
+    var target = action === "delete" ? path : path + "/" + action;
+    api(target, { method: action === "delete" ? "DELETE" : "POST" })
+      .then(function (data) {
+        toast(action === "heartbeat" ? "保活结果: " + (data.ok ? "成功" : (data.note || "失败")) : (action === "delete" ? "账号已删除" : "状态已更新"));
+        loadAccounts();
+        if (action === "heartbeat") showAccountTimeline(id);
+      }).catch(function (err) { toast("操作失败: " + err.message, true); });
+  });
+
+  $("a-refresh").addEventListener("click", loadAccounts);
+  $("a-platform").addEventListener("change", loadAccounts);
+  $("a-pause-all").addEventListener("click", function () {
+    api("/api/accounts/pause-all", { method: "POST" })
+      .then(function () { toast("所有自动动作已暂停"); loadAccounts(); })
+      .catch(function (err) { toast("暂停失败: " + err.message, true); });
+  });
+  $("a-resume-all").addEventListener("click", function () {
+    api("/api/accounts/resume-all", { method: "POST" })
+      .then(function () { toast("所有自动动作已恢复"); loadAccounts(); })
+      .catch(function (err) { toast("恢复失败: " + err.message, true); });
+  });
+
+  // -- 统计 ---------------------------------------------------------------
+
+  function loadStats() {
+    api("/api/stats").then(function (data) {
+      var cards = [
+        ["在招职位", data.jobs_active],
+        ["职位总数", data.jobs_total],
+        ["平均综合分", data.avg_score],
+        ["技能条目", data.profile_skills],
+        ["经历条目", data.profile_items],
+        ["求职意向", data.intents],
+        ["账号", data.accounts],
+        ["投递记录", data.applications],
+        ["简历版本", data.resume_versions]
+      ];
+      $("st-cards").innerHTML = cards.map(function (pair) {
+        return '<div class="card"><div class="k">' + esc(pair[0]) + '</div><div class="v">' +
+          esc(pair[1]) + "</div></div>";
+      }).join("");
+
+      var platforms = data.jobs_by_platform || {};
+      $("st-platforms").innerHTML = Object.keys(platforms).length
+        ? Object.keys(platforms).map(function (key) {
+            return '<span class="tag">' + esc(key) + ": " + esc(platforms[key]) + "</span>";
+          }).join("")
+        : "暂无数据";
+
+      var cities = data.top_cities || [];
+      $("st-cities").innerHTML = cities.length
+        ? cities.map(function (row) {
+            return '<span class="tag">' + esc(row.city) + ": " + esc(row.count) + "</span>";
+          }).join("")
+        : "暂无数据";
+    }).catch(function (err) { toast("统计加载失败: " + err.message, true); });
+  }
+
+  $("st-refresh").addEventListener("click", loadStats);
+
+  // 首屏
+  loadIntents();
+  loadJobs();
+})();
+</script>
+</body>
+</html>

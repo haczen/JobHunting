@@ -1,0 +1,71 @@
+{
+  "status": "1",
+  "message": "成功",
+  "resultbody": {
+    "jobList": {
+      "totalCount": 3,
+      "items": [
+        {
+          "jobId": "100001",
+          "jobName": "Python 后端开发工程师",
+          "jobTags": ["Python", "FastAPI", "MySQL"],
+          "jobAreaString": "上海·浦东新区",
+          "provideSalaryString": "15-25K·13薪",
+          "issueDateString": "2024-05-01 10:00:00",
+          "workYearString": "3-5年",
+          "degreeString": "本科",
+          "industryType1Str": "互联网",
+          "companyName": "示例科技有限公司",
+          "fullCompanyName": "上海示例科技有限公司",
+          "companySizeString": "100-499人",
+          "companyTypeString": "民营",
+          "hrUid": "hr_1001",
+          "hrName": "张女士",
+          "hrPosition": "HRBP",
+          "hrIsOnline": "在线",
+          "encCoId": "enc_1001"
+        },
+        {
+          "jobId": "100002",
+          "jobName": "数据分析师",
+          "jobTags": ["SQL", "Python", "Tableau"],
+          "jobAreaString": "北京·朝阳区",
+          "provideSalaryString": "20-30K",
+          "issueDateString": "2024-05-02 09:30:00",
+          "workYearString": "1-3年",
+          "degreeString": "硕士",
+          "industryType1Str": "大数据",
+          "companyName": "蓝鲸数据科技",
+          "fullCompanyName": "北京蓝鲸数据科技有限公司",
+          "companySizeString": "500-999人",
+          "companyTypeString": "合资",
+          "hrUid": "hr_1002",
+          "hrName": "李先生",
+          "hrPosition": "招聘主管",
+          "hrIsOnline": "离线",
+          "encCoId": "enc_1002"
+        },
+        {
+          "jobId": "100003",
+          "jobName": "前端开发实习生",
+          "jobTags": ["Vue", "TypeScript"],
+          "jobAreaString": "杭州·西湖区",
+          "provideSalaryString": "120元/天",
+          "issueDateString": "2024-05-03 14:00:00",
+          "workYearString": "在校/应届",
+          "degreeString": "大专",
+          "industryType1Str": "企业服务",
+          "companyName": "云帆软件",
+          "fullCompanyName": "杭州云帆软件有限公司",
+          "companySizeString": "20-99人",
+          "companyTypeString": "民营",
+          "hrUid": "hr_1003",
+          "hrName": "王女士",
+          "hrPosition": "HR",
+          "hrIsOnline": "3日内活跃",
+          "encCoId": "enc_1003"
+        }
+      ]
+    }
+  }
+}

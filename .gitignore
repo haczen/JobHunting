@@ -1,0 +1,14 @@
+# 含真实 Cookie/Token 的抓包, 严禁提交
+protocols/
+# 本机数据库、加密密钥、日志
+*.sqlite
+*.sqlite3
+*.db
+data/
+.env
+.jh_key
+docs/logs/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/

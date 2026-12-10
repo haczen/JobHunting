@@ -986,7 +986,8 @@
   function updateLoginMethodNote() {
     var method = loginMethodIndex[$("a-login-method").value];
     if (!method) {
-      $("a-login-method-note").textContent = "此平台的协议登录流程尚未完善。可以展开下方备用导入，或稍后重试。";
+      $("a-login-method-note").textContent = "此平台的协议登录流程尚未完善。请使用上方『打开平台登录页』，登录后自动托管。";
+      $("a-login-start").disabled = true;
       return;
     }
     var note = method.note || (method.implemented ? "此方式已开放。短信/验证码请由本人完成。" : "此方式尚未完成。");
@@ -1011,7 +1012,7 @@
       img.removeAttribute("src");
       img.style.display = "none";
     }
-    if (data.data && Object.keys(data.data).length) summary.push("挑战信息: " + JSON.stringify(data.data));
+    if (data.data && data.data.url) summary.push("二维码链接: " + data.data.url);
     $("a-login-status").textContent = summary.join("\n");
     $("a-login-submit").disabled = !activeLoginChallenge || data.status === "success" || data.status === "failed";
     $("a-login-poll").disabled = !activeLoginChallenge || data.status === "success" || data.status === "failed";

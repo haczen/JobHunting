@@ -13,7 +13,7 @@ class ZhipinLoginFlow(LoginFlow):
     platform = "zhipin"
 
     def login_methods(self) -> list[LoginMethod]:
-        return [LoginMethod(kind="sms", label="短信验证码", fields=["encryptedAccount", "regionCode", "send_fields", "login_fields"], requires_captcha=True),
+        return [LoginMethod(kind="sms", label="短信验证码", fields=["encryptedAccount", "regionCode", "send_fields", "login_fields"], requires_captcha=True, implemented=False, note="动态加密账号和设备参数尚待自动生成；请用上方平台登录页"),
                 LoginMethod(kind="qrcode", label="App 扫码", implemented=False), LoginMethod(kind="password", label="账号密码", implemented=False),
                 LoginMethod(kind="import", label="导入登录态")]
 

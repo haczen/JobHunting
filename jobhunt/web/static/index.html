@@ -296,29 +296,16 @@
       <div class="muted" id="a-global-status" style="margin-top:8px">自动动作: 运行中 · 仅展示状态, 不展示任何凭证内容。</div>
     </div>
     <div class="panel">
-      <h3 style="margin:0 0 10px">添加账号 · 直接登录并托管</h3>
+      <h3 style="margin:0 0 10px">添加账号 · 官网登录后复制会话</h3>
       <div class="row">
         <div class="field"><label>平台</label><select id="a-add-platform"><option value="zhipin">Boss直聘</option><option value="zhaopin">智联</option><option value="job51">51job</option><option value="wuba58">58同城</option><option value="yupao">鱼泡</option></select></div>
         <div class="field"><label>别名</label><input id="a-add-alias" placeholder="如 boss-主号"></div>
       </div>
-      <div class="row" style="margin-top:12px">
-        <button class="btn" id="a-browser-start">打开平台登录页</button>
-        <button class="btn ghost" id="a-browser-finish" disabled>我已登录，验证并托管</button>
-        <button class="btn ghost" id="a-browser-cancel" disabled>关闭登录页</button>
-      </div>
-      <div class="muted" id="a-browser-status" style="margin-top:8px">使用隔离的 Obscura 会话。你在平台页面手动登录/扫码，成功后系统提取会话并加密保存；验证码由你本人完成。</div>
-      <div id="a-browser-tools" style="display:none;margin-top:10px">
-        <div class="row">
-          <div class="field"><label>页面内输入文字</label><input id="a-browser-text" autocomplete="off" spellcheck="false" placeholder="选中页面输入框后输入"></div>
-          <button class="btn ghost" id="a-browser-send-text">输入到页面</button>
-          <div class="field"><label>按键</label><select id="a-browser-key"><option>Enter</option><option>Tab</option><option>Backspace</option><option>Escape</option><option>ArrowUp</option><option>ArrowDown</option><option>ArrowLeft</option><option>ArrowRight</option><option>Delete</option><option>Home</option><option>End</option><option>Space</option></select></div>
-          <button class="btn ghost" id="a-browser-send-key">发送按键</button>
-        </div>
-        <div class="browser-frame-wrap" style="margin-top:10px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff;max-height:75vh">
-          <img id="a-browser-screen" alt="隔离平台登录页；点击、拖动或滚动与页面交互" draggable="false" style="display:block;width:min(100%,1280px);height:auto;cursor:crosshair;touch-action:none;user-select:none">
-        </div>
-        <div class="muted" style="margin-top:6px">直接点击登录控件；滑块可在截图上按住并拖动。文字只发送到该平台页面，不会发给 AI。</div>
-      </div>
+      <p class="muted">在平台官网登录后，将下方命令粘贴到该站 DevTools Console 执行，再把输出的 JSON 粘贴回来。Console 只能读取非 HttpOnly Cookie；心跳未通过时，可展开备用输入补充 Network 请求中的 Cookie 和请求头。</p>
+      <div class="row"><button class="btn ghost" id="a-open-site">打开平台官网</button><button class="btn ghost" id="a-copy-command">复制 Console 命令</button></div>
+      <div class="field" style="margin-top:10px"><label>在平台官网 Console 执行</label><textarea id="a-console-command" readonly spellcheck="false" style="min-height:140px"></textarea></div>
+      <div class="field" style="margin-top:10px"><label>粘贴 Console 输出 JSON</label><textarea id="a-console-output" autocomplete="off" spellcheck="false" placeholder='{"platform":"zhipin","cookie":"...","storage":{},"ua":"..."}'></textarea></div>
+      <div class="row"><button class="btn" id="a-console-save">校验并加密托管</button></div>
       <details style="margin-top:16px">
         <summary class="muted">备用：协议登录流程（仅完整实现的方式可用）</summary>
       <div class="row" style="margin-top:10px">
@@ -803,160 +790,55 @@
     return headers;
   }
 
-  // -- Obscura isolated browser login ------------------------------------
-  var browserLoginId = "";
-  var browserSnapshotTimer = 0;
-  var browserPointer = null;
-  var browserBusy = false;
-
-  function browserStatus(text, isError) {
-    $("a-browser-status").textContent = text;
-    if (isError) toast(text, true);
+  // This snippet runs on the selected recruitment site's own origin.
+  var siteUrls = {
+    zhipin: "https://www.zhipin.com/web/user/", zhaopin: "https://www.zhaopin.com/",
+    job51: "https://we.51job.com/pc/my/myjob", wuba58: "https://my.58.com/index",
+    yupao: "https://www.yupao.com/"
+  };
+  var siteHosts = {
+    zhipin: ["zhipin.com"], zhaopin: ["zhaopin.com", "zhaopin.cn"],
+    job51: ["51job.com"], wuba58: ["58.com"],
+    yupao: ["yupao.com", "yupaowang.com"]
+  };
+  var siteFields = {
+    zhipin: ["zp_token", "token", "wt2", "zp_at", "__zp_stoken__", "bst"],
+    zhaopin: ["at", "rt", "x-zp-client-id", "x-zp-device-sn"],
+    job51: ["user-token", "usertoken", "account-id", "uuid", "partner", "from-domain", "property"],
+    wuba58: ["PPU", "id58", "passportAccount", "58uname", "www58com"],
+    yupao: ["token", "TOKEN", "deviceId", "uid", "userrole", "USERID", "ROLE"]
+  };
+  function refreshConsoleCommand() {
+    var p = $("a-add-platform").value;
+    var script = "(() => { const platform = " + JSON.stringify(p) + "; " +
+      "const hosts = " + JSON.stringify(siteHosts[p]) + "; " +
+      "if (!hosts.some(h => location.hostname === h || location.hostname.endsWith('.' + h))) { console.warn('请在所选平台官网执行'); return; } " +
+      "const keys = " + JSON.stringify(siteFields[p]) + "; const storage = {}; " +
+      "for (const k of keys) { try { const v = localStorage.getItem(k); if (v !== null) storage[k] = v; } catch (_) {} } " +
+      "console.log(JSON.stringify({platform, cookie: document.cookie, storage, ua: navigator.userAgent})); })();";
+    $("a-console-command").value = script;
   }
-
-  function updateBrowserSnapshot() {
-    if (!browserLoginId || browserBusy) return;
-    browserBusy = true;
-    api("/api/accounts/browser-login/" + encodeURIComponent(browserLoginId) + "/snapshot")
-      .then(function (data) {
-        if (data && data.image) $("a-browser-screen").src = data.image;
-      }).catch(function () {
-        browserStatus("登录画面连接中断；可重试操作，或关闭该会话。", true);
-        stopBrowserSnapshotTimer();
-      }).finally(function () { browserBusy = false; });
-  }
-
-  function startBrowserSnapshotTimer() {
-    stopBrowserSnapshotTimer();
-    updateBrowserSnapshot();
-    browserSnapshotTimer = window.setInterval(updateBrowserSnapshot, 1800);
-  }
-
-  function stopBrowserSnapshotTimer() {
-    if (browserSnapshotTimer) window.clearInterval(browserSnapshotTimer);
-    browserSnapshotTimer = 0;
-    browserBusy = false;
-  }
-
-  function browserInteract(action) {
-    if (!browserLoginId) return Promise.reject(new Error("先启动平台登录页"));
-    return api("/api/accounts/browser-login/" + encodeURIComponent(browserLoginId) + "/interact", {
-      method: "POST", body: JSON.stringify(action)
-    }).then(function (data) {
-      window.setTimeout(updateBrowserSnapshot, 250);
-      return data;
-    });
-  }
-
-  function browserPoint(event) {
-    var rect = $("a-browser-screen").getBoundingClientRect();
-    return {
-      x: Math.max(0, Math.min(1280, (event.clientX - rect.left) * 1280 / rect.width)),
-      y: Math.max(0, Math.min(900, (event.clientY - rect.top) * 900 / rect.height))
-    };
-  }
-
-  $("a-browser-start").addEventListener("click", function () {
-    if (browserLoginId) {
-      api("/api/accounts/browser-login/" + encodeURIComponent(browserLoginId) + "/cancel", { method: "POST" }).catch(function () {});
-    }
-    stopBrowserSnapshotTimer();
-    browserLoginId = "";
-    browserStatus("正在启动隔离登录会话…");
-    api("/api/accounts/browser-login/start", {
-      method: "POST", body: JSON.stringify({
-        platform: $("a-add-platform").value,
-        alias: $("a-add-alias").value.trim()
-      })
-    }).then(function (data) {
-      browserLoginId = data.session_id;
-      $("a-browser-tools").style.display = "block";
-      $("a-browser-finish").disabled = false;
-      $("a-browser-cancel").disabled = false;
-      browserStatus("平台登录页已打开。请在下方手动登录；会话 " + data.session_id.slice(0, 8) + "…，10 分钟后自动过期。");
-      startBrowserSnapshotTimer();
-    }).catch(function (err) { browserStatus("无法启动登录页: " + err.message, true); });
+  $("a-add-platform").addEventListener("change", refreshConsoleCommand);
+  $("a-open-site").addEventListener("click", function () {
+    window.open(siteUrls[$("a-add-platform").value], "_blank", "noopener,noreferrer");
   });
-
-  $("a-browser-screen").addEventListener("pointerdown", function (event) {
-    if (!browserLoginId) return;
-    event.preventDefault();
-    var p = browserPoint(event);
-    browserPointer = { x: p.x, y: p.y, pointerId: event.pointerId };
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch (e) {}
+  $("a-copy-command").addEventListener("click", function () {
+    navigator.clipboard.writeText($("a-console-command").value)
+      .then(function () { toast("命令已复制，请在平台官网 Console 执行"); })
+      .catch(function () { $("a-console-command").select(); toast("请手动复制命令", true); });
   });
-  $("a-browser-screen").addEventListener("pointerup", function (event) {
-    if (!browserPointer) return;
-    event.preventDefault();
-    var start = browserPointer;
-    browserPointer = null;
-    var end = browserPoint(event);
-    var delta = Math.abs(end.x - start.x) + Math.abs(end.y - start.y);
-    var action = delta < 7
-      ? { click: { x: Math.round(end.x), y: Math.round(end.y) } }
-      : { drag: { x1: Math.round(start.x), y1: Math.round(start.y), x2: Math.round(end.x), y2: Math.round(end.y) } };
-    browserInteract(action).catch(function (err) { browserStatus("页面操作失败: " + err.message, true); });
+  $("a-console-save").addEventListener("click", function () {
+    var capture;
+    try { capture = JSON.parse($("a-console-output").value); }
+    catch (e) { toast("请粘贴 Console 输出的完整 JSON", true); return; }
+    api("/api/accounts/console", { method: "POST", body: JSON.stringify({
+      platform: $("a-add-platform").value, alias: $("a-add-alias").value.trim(), capture: capture
+    }) }).then(function () {
+      $("a-console-output").value = "";
+      toast("平台心跳通过，会话已加密托管"); loadAccounts();
+    }).catch(function (err) { toast("校验失败: " + err.message, true); });
   });
-  $("a-browser-screen").addEventListener("pointercancel", function () { browserPointer = null; });
-  $("a-browser-screen").addEventListener("wheel", function (event) {
-    if (!browserLoginId) return;
-    event.preventDefault();
-    var p = browserPoint(event);
-    browserInteract({ scroll: { x: Math.round(p.x), y: Math.round(p.y), deltaY: event.deltaY } })
-      .catch(function (err) { browserStatus("页面滚动失败: " + err.message, true); });
-  }, { passive: false });
-
-  $("a-browser-send-text").addEventListener("click", function () {
-    var text = $("a-browser-text").value;
-    if (!text) return;
-    browserInteract({ text: { text: text } }).then(function () {
-      $("a-browser-text").value = "";
-      browserStatus("文字已输入到平台页面。敏感内容已从本机输入框清除。");
-    }).catch(function (err) { browserStatus("文字输入失败: " + err.message, true); });
-  });
-  $("a-browser-text").addEventListener("keydown", function (event) {
-    if (event.key === "Enter") { event.preventDefault(); $("a-browser-send-text").click(); }
-  });
-  $("a-browser-send-key").addEventListener("click", function () {
-    browserInteract({ key: { key: $("a-browser-key").value } })
-      .catch(function (err) { browserStatus("按键发送失败: " + err.message, true); });
-  });
-
-  $("a-browser-finish").addEventListener("click", function () {
-    if (!browserLoginId) return;
-    browserStatus("正在读取并验证登录态…");
-    api("/api/accounts/browser-login/" + encodeURIComponent(browserLoginId) + "/finish", { method: "POST", body: "{}" })
-      .then(function (data) {
-        if (data.status === "success") {
-          browserStatus("登录成功，账号 " + data.account.alias + " 已加密托管。心跳 HTTP " + data.heartbeat.http_status + "。");
-          toast("平台登录态已自动托管");
-          loadAccounts();
-          stopBrowserSnapshotTimer();
-          browserLoginId = "";
-          $("a-browser-finish").disabled = true;
-          $("a-browser-cancel").disabled = true;
-          $("a-browser-tools").style.display = "none";
-          $("a-browser-screen").removeAttribute("src");
-        } else {
-          browserStatus(data.message || "尚未确认登录，请检查页面后重试。");
-        }
-      }).catch(function (err) { browserStatus("登录态验证失败: " + err.message, true); });
-  });
-
-  $("a-browser-cancel").addEventListener("click", function () {
-    if (!browserLoginId) return;
-    var id = browserLoginId;
-    stopBrowserSnapshotTimer();
-    api("/api/accounts/browser-login/" + encodeURIComponent(id) + "/cancel", { method: "POST" })
-      .catch(function () {}).finally(function () {
-        browserLoginId = "";
-        $("a-browser-finish").disabled = true;
-        $("a-browser-cancel").disabled = true;
-        $("a-browser-tools").style.display = "none";
-        $("a-browser-screen").removeAttribute("src");
-        browserStatus("登录会话已关闭。");
-      });
-  });
+  refreshConsoleCommand();
 
   var activeLoginChallenge = "";
   var loginMethodIndex = {};
@@ -986,7 +868,7 @@
   function updateLoginMethodNote() {
     var method = loginMethodIndex[$("a-login-method").value];
     if (!method) {
-      $("a-login-method-note").textContent = "此平台的协议登录流程尚未完善。请使用上方『打开平台登录页』，登录后自动托管。";
+      $("a-login-method-note").textContent = "此平台的协议登录流程尚未完善。请使用上方 Console 命令复制会话。";
       $("a-login-start").disabled = true;
       return;
     }

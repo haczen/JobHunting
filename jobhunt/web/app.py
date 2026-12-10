@@ -16,8 +16,10 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
+import secrets
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,7 +27,7 @@ from typing import Any, Callable, Generator, Sequence
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from .. import db, vault
@@ -287,6 +289,10 @@ def _apply_patch(
 # ---------------------------------------------------------------------------
 
 
+#: 访问口令的环境变量名
+ACCESS_PASSWORD_ENV = "JH_WEB_PASSWORD"
+
+
 def _default_db_path() -> str:
     """未显式指定数据库时的回退: 环境变量 ``JOBHUNT_DB`` -> ``config.toml``."""
     env = os.environ.get("JOBHUNT_DB")
@@ -301,6 +307,7 @@ def create_app(
     llm_chat: ChatFn | None = None,
     heartbeat_client: httpx.Client | None = None,
     vault_key: str | bytes | None = None,
+    access_code: str | None = None,
 ) -> FastAPI:
     """构造 FastAPI 应用.
 
@@ -310,6 +317,9 @@ def create_app(
     :param heartbeat_client: 可注入的心跳 HTTP 客户端 (测试用 MockTransport);
         ``None`` 时每次心跳临时新建客户端.
     :param vault_key: 可注入的 Fernet 密钥; ``None`` 时读环境变量 ``JH_KEY``.
+    :param access_code: 访问口令; ``None`` 时读环境变量 ``JH_WEB_PASSWORD``.
+        非空则除 ``/healthz`` 外所有路由都要 HTTP Basic 认证 (用户名任意,
+        口令须一致); 为空则不设保护 (仅限本机使用).
     """
     app = FastAPI(title="JobHunting 看板", version="0.1.0")
     app.state.db_path = str(db_path) if db_path is not None else _default_db_path()
@@ -318,6 +328,38 @@ def create_app(
     app.state.vault_key = vault_key
     #: 全局"一键暂停所有自动动作"开关 (进程内状态)
     app.state.account_pause = {"paused": False, "reason": ""}
+
+    # -- 访问口令 (公网部署必须设置) --------------------------------------
+    code = access_code if access_code is not None else os.environ.get(ACCESS_PASSWORD_ENV, "")
+    app.state.access_code_enabled = bool(code)
+
+    if code:
+
+        @app.middleware("http")
+        async def require_code(request: Request, call_next: Any) -> Any:
+            """除健康检查外, 所有请求都要带正确口令."""
+            if request.url.path == "/healthz":
+                return await call_next(request)
+            header = request.headers.get("authorization", "")
+            if header.lower().startswith("basic "):
+                try:
+                    decoded = base64.b64decode(header[6:].strip()).decode("utf-8")
+                except Exception:  # noqa: BLE001 - 任何解码失败都当作未认证
+                    decoded = ""
+                _, _, supplied = decoded.partition(":")
+                if secrets.compare_digest(supplied.encode(), code.encode()):
+                    return await call_next(request)
+            return Response(
+                content="需要访问口令",
+                status_code=401,
+                media_type="text/plain; charset=utf-8",
+                headers={"WWW-Authenticate": 'Basic realm="JobHunting"'},
+            )
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz() -> dict[str, str]:
+        """健康检查 (不需要口令, 不读库, 不含任何数据)."""
+        return {"status": "ok"}
 
     # 启动时确保表存在 (空库也能直接看板)
     conn = db.connect(app.state.db_path)

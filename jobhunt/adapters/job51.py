@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import time
 from typing import Any
+from urllib.parse import urlencode, urlparse
 
 import httpx
 
 from ..config import DEFAULT_USER_AGENT
 from ..models import JobRaw
-from .base import PlatformAdapter
+from .base import AdapterError, PlatformAdapter
 
 API_KEY = "51job"
 RECOMMEND_URL = "https://cupid.51job.com/open/noauth/recommend/web"
@@ -197,9 +198,33 @@ class Job51Adapter(PlatformAdapter):
         if city:
             params["city"] = city
 
-        resp = self.get(RECOMMEND_URL, params=params)
+        resp = self._signed_get(RECOMMEND_URL, params)
         data = self._safe_json(resp)
         return [item_to_job_raw(it) for it in self._extract_items(data)]
+
+    # ------------------------------------------------------------------
+    def _signed_get(self, url: str, params: dict[str, Any]) -> httpx.Response:
+        """带站点签名的 GET: ``sign = HMAC-SHA256(路径?查询串)`` 放进请求头.
+
+        查询串由本方法自己拼好并参与签名, 保证签名与实际发出的请求一致.
+        HTTP 4xx/5xx 一律抛 :class:`AdapterError`, 不再静默当成"没有数据".
+        """
+        # 延迟导入, 避免 accounts 与 adapters 两个包互相导入
+        from ..accounts.platforms import job51_sign
+
+        full_url = url + "?" + urlencode(params)
+        parsed = urlparse(full_url)
+        path_query = parsed.path + "?" + parsed.query
+        resp = self.get(full_url, headers=job51_sign(path_query))
+        if resp.status_code >= 400:
+            data = self._safe_json(resp)
+            code = data.get("status") if isinstance(data, dict) else None
+            message = data.get("message") if isinstance(data, dict) else None
+            raise AdapterError(
+                f"job51 请求失败: HTTP {resp.status_code}, "
+                f"status={code}, message={message}"
+            )
+        return resp
 
     # ------------------------------------------------------------------
     def hr_card(self, hr_uid: str, job_id: str = "") -> dict[str, Any]:
@@ -211,7 +236,7 @@ class Job51Adapter(PlatformAdapter):
             "schemeFrom": "pc_myjobhr_app",
             "jobId": job_id,
         }
-        resp = self.get(url, params=params)
+        resp = self._signed_get(url, params)
         data = self._safe_json(resp)
         if not isinstance(data, dict):
             return {}

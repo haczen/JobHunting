@@ -340,7 +340,18 @@ def cmd_sniff(args: argparse.Namespace) -> int:
     conn, cfg = _open_db(args)
     try:
         platforms = args.platform or None
-        scheduler = Scheduler(conn, cfg, platforms=platforms)
+        # 有密钥就允许租号嗅探; 没有密钥则退回匿名模式, 不报错
+        try:
+            key: str | None = resolve_key(key_file=getattr(args, "key_file", None))
+        except KeyMissingError:
+            key = None
+        scheduler = Scheduler(
+            conn,
+            cfg,
+            platforms=platforms,
+            key=key,
+            use_accounts=key is not None,
+        )
         intents = db.list_intents(conn) if args.use_intents else None
         rounds = max(1, int(args.rounds))
         history = scheduler.run_forever(

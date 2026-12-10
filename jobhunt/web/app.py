@@ -291,6 +291,8 @@ def _apply_patch(
 
 #: 访问口令的环境变量名
 ACCESS_PASSWORD_ENV = "JH_WEB_PASSWORD"
+#: 访问用户名的环境变量名 (留空则用户名任意)
+ACCESS_USER_ENV = "JH_WEB_USER"
 
 
 def _default_db_path() -> str:
@@ -308,6 +310,7 @@ def create_app(
     heartbeat_client: httpx.Client | None = None,
     vault_key: str | bytes | None = None,
     access_code: str | None = None,
+    access_user: str | None = None,
 ) -> FastAPI:
     """构造 FastAPI 应用.
 
@@ -331,6 +334,7 @@ def create_app(
 
     # -- 访问口令 (公网部署必须设置) --------------------------------------
     code = access_code if access_code is not None else os.environ.get(ACCESS_PASSWORD_ENV, "")
+    expected_user = access_user if access_user is not None else os.environ.get(ACCESS_USER_ENV, "")
     app.state.access_code_enabled = bool(code)
 
     if code:
@@ -346,8 +350,12 @@ def create_app(
                     decoded = base64.b64decode(header[6:].strip()).decode("utf-8")
                 except Exception:  # noqa: BLE001 - 任何解码失败都当作未认证
                     decoded = ""
-                _, _, supplied = decoded.partition(":")
-                if secrets.compare_digest(supplied.encode(), code.encode()):
+                given_user, _, supplied = decoded.partition(":")
+                user_ok = not expected_user or secrets.compare_digest(
+                    given_user.encode(), expected_user.encode()
+                )
+                code_ok = secrets.compare_digest(supplied.encode(), code.encode())
+                if user_ok and code_ok:
                     return await call_next(request)
             return Response(
                 content="需要访问口令",

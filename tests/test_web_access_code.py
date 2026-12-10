@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from jobhunt.web import create_app
-from jobhunt.web.app import ACCESS_PASSWORD_ENV
+from jobhunt.web.app import ACCESS_PASSWORD_ENV, ACCESS_USER_ENV
 
 CODE = "unit-test-access-code"
 
@@ -17,6 +17,7 @@ CODE = "unit-test-access-code"
 def _no_env_code(monkeypatch: pytest.MonkeyPatch) -> None:
     """避免本机环境变量影响测试."""
     monkeypatch.delenv(ACCESS_PASSWORD_ENV, raising=False)
+    monkeypatch.delenv(ACCESS_USER_ENV, raising=False)
 
 
 def _client(tmp_path: Path, **kwargs: object) -> TestClient:
@@ -79,3 +80,30 @@ def test_explicit_argument_overrides_environment(
     client = _client(tmp_path, access_code=CODE)
     assert client.get("/api/accounts", auth=("me", CODE)).status_code == 200
     assert client.get("/api/accounts", auth=("me", "from-env")).status_code == 401
+
+
+def test_username_is_enforced_when_configured(tmp_path: Path) -> None:
+    client = _client(tmp_path, access_code=CODE, access_user="admin")
+    assert client.get("/api/accounts", auth=("admin", CODE)).status_code == 200
+
+
+def test_wrong_username_is_rejected_even_with_right_code(tmp_path: Path) -> None:
+    client = _client(tmp_path, access_code=CODE, access_user="admin")
+    assert client.get("/api/accounts", auth=("me", CODE)).status_code == 401
+    assert client.get("/api/accounts", auth=("", CODE)).status_code == 401
+    assert client.get("/api/accounts", auth=("admin", "wrong")).status_code == 401
+
+
+def test_healthz_stays_open_with_username_configured(tmp_path: Path) -> None:
+    client = _client(tmp_path, access_code=CODE, access_user="admin")
+    assert client.get("/healthz").status_code == 200
+
+
+def test_username_is_read_from_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(ACCESS_PASSWORD_ENV, CODE)
+    monkeypatch.setenv(ACCESS_USER_ENV, "admin")
+    client = _client(tmp_path)
+    assert client.get("/api/accounts", auth=("admin", CODE)).status_code == 200
+    assert client.get("/api/accounts", auth=("me", CODE)).status_code == 401

@@ -1,0 +1,20 @@
+JobHunter (职猎)
+Copyright 2026 JobHunter Contributors
+
+This product is a derivative work based on:
+
+  LuluAgent (鹿鹿)
+  https://github.com/fanyangcloud/LuluAgent
+  Copyright 2026 BossAgent Contributors
+  Licensed under the Apache License, Version 2.0
+
+Modifications made by JobHunter Contributors:
+  - Rebranded application (name, identifier) from "LuluAgent" to "JobHunter"
+  - Added multi-protocol LLM transport (Chat Completions, Responses,
+    Anthropic Messages, Gemini generateContent) and model listing
+  - Added a local knowledge base with file import (txt/md) and local retrieval
+  - Injected job description and knowledge into greeting/dialogue prompts
+  - Added on-demand tailored resume generation with copy/share
+  - Added GitHub Actions APK build workflow
+
+Original files remain under the Apache License 2.0. See LICENSE for the full text.

@@ -1,0 +1,8 @@
+﻿<resources>
+    <string name="app_name">职猎 JobHunter</string>
+    <string name="accessibility_service_description">职猎使用无障碍服务模拟真人操作，在两个招聘平台内自动巡查岗位、回复消息与投递简历。所有数据仅保存在本机。</string>
+    <string name="llm_config_title">模型 API 配置</string>
+    <string name="llm_deepseek_console">DeepSeek 控制台</string>
+    <string name="llm_config_footer">密钥在 Android Keystore 中本地加密，仅发送到你配置的服务地址。\n费用估算沿用 DeepSeek 参考价格，不代表其他模型的真实账单。</string>
+    <string name="llm_config_guide">填写服务商的 API Key、API 根地址与模型名，并选择支持的协议。\n支持 Chat Completions、Responses、Messages(Anthropic) 与 Gemini generateContent。\nBase URL 填写到 /v1/ 这一级，不要追加具体接口路径。\n可点「拉取模型列表」自动获取可用模型。</string>
+</resources>

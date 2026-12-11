@@ -33,6 +33,31 @@ def test_job51_missing_headers_reports_field_names_not_values(tmp_path, monkeypa
     transport.close()
 
 
+def test_job51_storage_token_and_accountid_are_mapped_automatically(tmp_path, monkeypatch):
+    def handler(request):
+        assert request.headers["user-token"] == "SECRET_STORAGE_TOKEN"
+        assert request.headers["account-id"] == "acct-from-storage"
+        assert request.headers["uuid"] == "device-from-storage"
+        return httpx.Response(200, json={"status": "1", "resultbody": {"pureMobilePhone": "masked"}})
+
+    web, path, key, transport = _app(tmp_path, monkeypatch, handler)
+    with web:
+        response = web.post("/api/accounts/console", json={"platform": "job51", "alias": "51主号", "capture": {
+            "platform": "job51", "cookie": "", "storage": {
+                "token": "SECRET_STORAGE_TOKEN", "accountId": "acct-from-storage", "uuid": "device-from-storage"
+            }, "ua": "test-ua",
+        }})
+        assert response.status_code == 201, response.text
+        assert "SECRET_STORAGE_TOKEN" not in response.text
+    with db.connect(str(path)) as conn:
+        accounts = store.list_accounts(conn)
+        assert len(accounts) == 1 and accounts[0].status == "active"
+        cred = store.load_credential(conn, accounts[0].id, key=key)
+        assert cred["headers"]["user-token"] == "SECRET_STORAGE_TOKEN"
+        assert cred["headers"]["account-id"] == "acct-from-storage"
+    transport.close()
+
+
 def test_console_extra_headers_complete_and_heartbeat_verified(tmp_path, monkeypatch):
     def handler(request):
         assert request.headers["user-token"] == "SECRET_USER_TOKEN"

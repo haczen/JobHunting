@@ -310,7 +310,7 @@
         <div class="field" style="margin-top:10px"><label>补充请求头（每行 key=value）</label><textarea id="a-console-headers" autocomplete="off" spellcheck="false"></textarea></div>
       </details>
       <div class="row" style="margin-top:10px"><button class="btn" id="a-console-save">校验并加密托管</button><span class="muted" id="a-console-result"></span></div>
-      <p class="muted">51job：登录后在 Network 里找到 <code>cupid.51job.com/open/user-setting/user-info</code>，从该请求的 Request Headers 补上 <code>user-token</code>、<code>account-id</code>、<code>uuid</code>。Cookie 和页面 Console 输出单独提交通常不足以登录。</p>
+      <p class="muted">51job：请在已登录的 <code>we.51job.com</code> 用户中心执行新命令，它会读取本地存储的 <code>token</code> 和 <code>accountId</code> 并自动转换成平台请求头。只有仍提示缺字段时，才需要从 Network 补充。</p>
       <details style="margin-top:16px">
         <summary class="muted">备用：协议登录流程（仅完整实现的方式可用）</summary>
       <div class="row" style="margin-top:10px">
@@ -809,7 +809,7 @@
   var siteFields = {
     zhipin: ["zp_token", "token", "wt2", "zp_at", "__zp_stoken__", "bst"],
     zhaopin: ["at", "rt", "x-zp-client-id", "x-zp-device-sn"],
-    job51: ["user-token", "usertoken", "account-id", "uuid", "partner", "from-domain", "property"],
+    job51: ["token", "accountId", "uuid", "fromdomain", "partner", "user-token", "usertoken", "account-id"],
     wuba58: ["PPU", "id58", "passportAccount", "58uname", "www58com"],
     yupao: ["token", "TOKEN", "deviceId", "uid", "userrole", "USERID", "ROLE"]
   };

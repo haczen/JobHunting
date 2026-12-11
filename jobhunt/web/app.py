@@ -161,6 +161,20 @@ class ResumeIn(BaseModel):
     title: str = "个人简历"
 
 
+def _console_login_headers(platform: str, storage: dict[str, str]) -> dict[str, str]:
+    """Map browser storage keys onto the platform's actual request-header names."""
+    headers = {name: value for name, value in storage.items()
+               if acct_importer.is_login_field(platform, name, "header") and value}
+    if platform == "job51":
+        aliases = {"token": "user-token", "accountId": "account-id",
+                   "fromdomain": "From-Domain"}
+        for source, target in aliases.items():
+            value = storage.get(source)
+            if value and not any(name.lower() == target.lower() for name in headers):
+                headers[target] = value
+    return headers
+
+
 class AccountConsoleIn(BaseModel):
     """招聘站 Console 输出，可附加 Network 请求中的 Cookie 和请求头。"""
 
@@ -1085,7 +1099,7 @@ def create_app(
             existing = _load_or_404(conn, payload.account_id)
             if existing.platform != payload.platform:
                 raise HTTPException(status_code=400, detail="账号平台不匹配")
-        headers = {name: value for name, value in storage.items() if acct_importer.is_login_field(payload.platform, name, "header")}
+        headers = _console_login_headers(payload.platform, storage)
         headers.update(payload.headers)
         cookie = "; ".join(part for part in (cookie, payload.cookie) if part)
         try:

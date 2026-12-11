@@ -12,15 +12,15 @@ android {
         applicationId = "com.jobhunter.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.2.6"
+        versionCode = 17
+        versionName = "2.2.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
         create("ciDebug") {
-            storeFile = file("../debug.keystore")
+            storeFile = file("../ci-debug.p12")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
@@ -79,6 +79,7 @@ dependencies {
 // 如果需要支持 Markdown 表格，再多加这一行（不需要表格可不加）：
     implementation("io.noties.markwon:ext-tables:4.6.2")
 }
+
 
 
 

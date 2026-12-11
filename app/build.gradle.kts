@@ -12,13 +12,25 @@ android {
         applicationId = "com.jobhunter.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "2.2.4"
+        versionCode = 15
+        versionName = "2.2.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("debug") {
+            storeFile = file("../debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -67,6 +79,7 @@ dependencies {
 // 如果需要支持 Markdown 表格，再多加这一行（不需要表格可不加）：
     implementation("io.noties.markwon:ext-tables:4.6.2")
 }
+
 
 
 

@@ -66,7 +66,7 @@ class LuluApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        Log.i(tag, "LuluApp 进程启动，开始全链路依赖装配...")
+        Log.i(tag, "JobHunter 进程启动，开始全链路依赖装配...")
         initStorageLayer()
         ioScope.launch {
             ProfileSeeder.seedIfEmpty(this@LuluApp, knowledgeRepository, configRepository)
@@ -76,7 +76,7 @@ class LuluApp : Application() {
         initAgentCluster()
         initDispatcher()
 
-        Log.i(tag, "✅ LuLuAgent 全系统依赖注入装配完成！")
+        Log.i(tag, "✅ JobHunter 全系统依赖注入装配完成！")
     }
 
     private fun initStorageLayer() {
@@ -132,5 +132,6 @@ class LuluApp : Application() {
         )
     }
 }
+
 
 

@@ -118,7 +118,15 @@ class BossAccessibilityService : AccessibilityService(), TaskCallback {
         }
 
         // 3. 判定岗位详情页
-        if (hasNodeById(root, ID_DETAIL_CHAT_BTN) || hasNodeById(root, ID_DETAIL_JOB_NAME)) {
+        if (
+            hasNodeById(root, ID_DETAIL_CHAT_BTN) ||
+            hasNodeById(root, ID_DETAIL_JOB_NAME) ||
+            hasAnyIdSuffix(root, listOf("btn_chat", "tv_job_name", "tv_job_salary", "tv_description")) ||
+            hasNodeByText(root, "立即沟通") ||
+            hasNodeByText(root, "继续沟通") ||
+            hasNodeByText(root, "职位描述") ||
+            hasNodeByText(root, "岗位职责")
+        ) {
             return PageScene.JOB_DETAIL
         }
 
@@ -138,6 +146,24 @@ class BossAccessibilityService : AccessibilityService(), TaskCallback {
         }
 
         return PageScene.UNKNOWN
+    }
+
+    /** 广度优先匹配 view id 后缀，兼容 BOSS 改版后的命名变化 */
+    private fun hasAnyIdSuffix(root: AccessibilityNodeInfo, suffixes: List<String>): Boolean {
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 600) {
+            val node = queue.removeFirst()
+            visited++
+            val id = node.viewIdResourceName ?: ""
+            if (id.isNotEmpty() && suffixes.any { id.endsWith(it) }) return true
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                queue.add(child)
+            }
+        }
+        return false
     }
 
     private fun hasNodeById(root: AccessibilityNodeInfo, viewId: String): Boolean {

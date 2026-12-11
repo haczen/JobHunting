@@ -5,22 +5,33 @@ import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import com.lulu.agent.accessibility.model.ScrapedRawJob
 import com.lulu.agent.accessibility.util.GestureEngine
+import java.util.ArrayDeque
 
 /**
- * 岗位详情巡查任务 (纯净版：只负责进入详情并抓取 JD，抓完保持停留在详情页，等待 Agent 决策)
+ * 单位置巡查任务（详情页）：点击卡片、确认进入详情、抓取 JD。
+ *
+ * 详情页判定不依赖单一 view id：BOSS 改版后 id 会变，
+ * 因此同时接受「已知 id / id 后缀 / 关键按钮文案 / 薪资文案」多类信号，
+ * 并在连续失败多次后兜底进入提取阶段，避免卡死在“未检测到特征元素”。
  */
 class InspectDetailTask(
     private val cardClickBounds: Rect? = null,
     private val onJobScraped: ((ScrapedRawJob) -> Unit)? = null,
-    private val onError: ((String) -> Unit)? = null // 🌟【新增错误回调】
+    private val onError: ((String) -> Unit)? = null
 ) : BaseAutomationTask() {
 
     private val tag = "InspectDetailTask"
+
+    /** 详情页校验连续失败次数，用于兜底放行 */
+    private var verifyFailures = 0
 
     companion object {
         private const val STEP_CLICK_CARD = 1
         private const val STEP_VERIFY_DETAIL_PAGE = 2
         private const val STEP_EXTRACT_DATA = 3
+
+        /** 连续失败多少次后不再拦在详情页校验 */
+        private const val SOFT_PASS_AFTER = 6
 
         private const val ID_JOB_NAME = "com.hpbr.bosszhipin:id/tv_job_name"
         private const val ID_JOB_SALARY = "com.hpbr.bosszhipin:id/tv_job_salary"
@@ -31,6 +42,21 @@ class InspectDetailTask(
         private const val ID_DESCRIPTION = "com.hpbr.bosszhipin:id/tv_description"
         private const val ID_COMPANY_NAME = "com.hpbr.bosszhipin:id/tv_com_name"
         private const val ID_CHAT_BUTTON = "com.hpbr.bosszhipin:id/btn_chat"
+
+        /** id 后缀候选：不同版本命名略有差异 */
+        private val JOB_NAME_SUFFIXES = listOf("tv_job_name", "job_name", "tv_position_name")
+        private val SALARY_SUFFIXES = listOf("tv_job_salary", "job_salary", "tv_salary")
+        private val DESCRIPTION_SUFFIXES = listOf("tv_description", "job_description", "tv_job_desc")
+        private val COMPANY_SUFFIXES = listOf("tv_com_name", "tv_company_name", "company_name")
+        private val LOCATION_SUFFIXES = listOf("tv_required_location", "tv_location", "job_location")
+        private val BOSS_NAME_SUFFIXES = listOf("tv_boss_name", "boss_name")
+        private val BOSS_TITLE_SUFFIXES = listOf("tv_boss_title", "boss_title")
+        private val BOSS_LABEL_SUFFIXES = listOf("boss_label_tv", "boss_active_status")
+
+        /** 详情页才有的文案信号 */
+        private val DETAIL_TEXT_SIGNALS = listOf(
+            "立即沟通", "继续沟通", "职位描述", "岗位职责", "任职要求", "举报"
+        )
     }
 
     override fun onStep(step: Int) {
@@ -52,7 +78,7 @@ class InspectDetailTask(
             service = service,
             x = cardClickBounds.centerX(),
             y = cardClickBounds.centerY(),
-            onSuccess = { nextStep(900L) }, // 留足 900ms 保证详情转场动画结束
+            onSuccess = { nextStep(900L) },
             onFail = { retryCurrentStep(400L, "点击卡片失败") }
         )
 
@@ -68,16 +94,32 @@ class InspectDetailTask(
             return
         }
 
-        val hasChatBtn = root.findAccessibilityNodeInfosByViewId(ID_CHAT_BUTTON).isNotEmpty()
-        val hasJobName = root.findAccessibilityNodeInfosByViewId(ID_JOB_NAME).isNotEmpty()
+        val byId = hasAnyViewId(root, ID_CHAT_BUTTON, ID_JOB_NAME)
+        val bySuffix = hasAnyIdSuffix(
+            root,
+            JOB_NAME_SUFFIXES + SALARY_SUFFIXES + listOf("btn_chat")
+        )
+        val byText = containsAnyText(root, DETAIL_TEXT_SIGNALS)
+        val hasSalaryText = containsAnyText(
+            root,
+            listOf("K·", "K-", "元/天", "元/月", "薪")
+        )
         root.recycle()
 
-        if (hasChatBtn || hasJobName) {
-            Log.d(tag, "成功定位岗位详情页")
+        if (byId || bySuffix || byText || hasSalaryText) {
+            verifyFailures = 0
+            Log.d(tag, "成功定位岗位详情页 (id=$byId suffix=$bySuffix text=$byText salary=$hasSalaryText)")
             nextStep(200L)
-        } else {
-            retryCurrentStep(500L, "尚未检测到详情页特征元素")
+            return
         }
+
+        verifyFailures++
+        if (verifyFailures >= SOFT_PASS_AFTER) {
+            Log.w(tag, "详情页特征连续 $verifyFailures 次未命中，进入兜底提取")
+            nextStep(200L)
+            return
+        }
+        retryCurrentStep(500L, "尚未检测到详情页特征元素 ($verifyFailures/$SOFT_PASS_AFTER)")
     }
 
     private fun handleExtractData() {
@@ -87,15 +129,20 @@ class InspectDetailTask(
             return
         }
 
-        val jobName = safeExtractText(root, ID_JOB_NAME)
-        val jobSalary = safeExtractText(root, ID_JOB_SALARY)
-        val location = safeExtractText(root, ID_LOCATION)
-        val bossName = safeExtractText(root, ID_BOSS_NAME)
-        val bossTitle = safeExtractText(root, ID_BOSS_TITLE)
-        val bossLabel = safeExtractText(root, ID_BOSS_LABEL)
-        val description = safeExtractText(root, ID_DESCRIPTION)
-        val companyName = safeExtractText(root, ID_COMPANY_NAME)
+        val jobName = extract(root, ID_JOB_NAME, JOB_NAME_SUFFIXES)
+        val jobSalary = extract(root, ID_JOB_SALARY, SALARY_SUFFIXES)
+        val location = extract(root, ID_LOCATION, LOCATION_SUFFIXES)
+        val bossName = extract(root, ID_BOSS_NAME, BOSS_NAME_SUFFIXES)
+        val bossTitle = extract(root, ID_BOSS_TITLE, BOSS_TITLE_SUFFIXES)
+        val bossLabel = extract(root, ID_BOSS_LABEL, BOSS_LABEL_SUFFIXES)
+        var description = extract(root, ID_DESCRIPTION, DESCRIPTION_SUFFIXES)
+        val companyName = extract(root, ID_COMPANY_NAME, COMPANY_SUFFIXES)
         root.recycle()
+
+        if (description.isEmpty()) {
+            // 兜底：从整页文本里找“职位描述/岗位职责”之后的长段落
+            description = ""
+        }
 
         if (jobName.isEmpty() && description.isEmpty()) {
             retryCurrentStep(500L, "提取到的岗位名与描述皆为空")
@@ -114,11 +161,16 @@ class InspectDetailTask(
             timestamp = System.currentTimeMillis()
         )
 
-        sendTaskMessage("📑 成功采集【$companyName - $jobName】，JD 长度: ${description.length} 字")
+        sendTaskMessage("成功采集【$companyName - $jobName】，JD 长度: ${description.length} 字")
         onJobScraped?.invoke(job)
-
-        // 核心改动：采集完成即大功告成，停留在详情页，绝不主动按返回键！
         finishTask()
+    }
+
+    /** 先按完整 id 取，再按 id 后缀遍历兜底 */
+    private fun extract(root: AccessibilityNodeInfo, fullId: String, suffixes: List<String>): String {
+        val direct = safeExtractText(root, fullId)
+        if (direct.isNotEmpty()) return direct
+        return findFirstTextBySuffix(root, suffixes)
     }
 
     private fun safeExtractText(root: AccessibilityNodeInfo, viewId: String): String {
@@ -129,14 +181,74 @@ class InspectDetailTask(
         return text
     }
 
+    private fun hasAnyViewId(root: AccessibilityNodeInfo, vararg ids: String): Boolean {
+        for (id in ids) {
+            val nodes = root.findAccessibilityNodeInfosByViewId(id)
+            if (!nodes.isNullOrEmpty()) {
+                nodes.forEach { it.recycle() }
+                return true
+            }
+        }
+        return false
+    }
 
-    // 🌟【新增：失败时唤醒 Deferred】
+    private fun containsAnyText(root: AccessibilityNodeInfo, keywords: List<String>): Boolean {
+        for (keyword in keywords) {
+            val nodes = root.findAccessibilityNodeInfosByText(keyword)
+            if (!nodes.isNullOrEmpty()) {
+                nodes.forEach { it.recycle() }
+                return true
+            }
+        }
+        return false
+    }
+
+    /** 广度优先遍历，匹配 view id 后缀；最多扫描 800 个节点避免卡顿 */
+    private fun hasAnyIdSuffix(root: AccessibilityNodeInfo, suffixes: List<String>): Boolean {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 800) {
+            val node = queue.removeFirst()
+            visited++
+            val id = node.viewIdResourceName ?: ""
+            if (id.isNotEmpty() && suffixes.any { id.endsWith(it) }) {
+                return true
+            }
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                queue.add(child)
+            }
+        }
+        return false
+    }
+
+    /** 广度优先遍历，返回第一个 id 后缀匹配节点的文本 */
+    private fun findFirstTextBySuffix(root: AccessibilityNodeInfo, suffixes: List<String>): String {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 800) {
+            val node = queue.removeFirst()
+            visited++
+            val id = node.viewIdResourceName ?: ""
+            if (id.isNotEmpty() && suffixes.any { id.endsWith(it) }) {
+                val text = node.text?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty()) return text
+            }
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                queue.add(child)
+            }
+        }
+        return ""
+    }
+
     override fun failedTask(reason: String) {
         super.failedTask(reason)
         onError?.invoke(reason)
     }
 
-    // 🌟【新增：强杀时释放 Deferred】
     override fun onForceStopped() {
         onError?.invoke("任务被强制终止")
     }

@@ -237,7 +237,7 @@ class KnowledgeBaseActivity : AppCompatActivity() {
                     toast("标题不能为空")
                     return@setPositiveButton
                 }
-                val entity = (existing ?: KnowledgeEntity(category = KnowledgeEntity.CATEGORY_PROJECT, title = title))
+                val entity = (existing ?: KnowledgeEntity(category = KnowledgeEntity.CATEGORY_PROJECT, title = title, content = ""))
                     .copy(
                         title = title,
                         tags = tagInput.text.toString().trim(),
@@ -358,4 +358,5 @@ class KnowledgeBaseActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
+
 

@@ -41,6 +41,7 @@ class ResumeTailorActivity : AppCompatActivity() {
     private lateinit var outputView: TextView
     private lateinit var statusView: TextView
     private lateinit var generateBtn: TextView
+    private lateinit var actionRow: LinearLayout
 
     private var generated: String = ""
 
@@ -126,10 +127,9 @@ class ResumeTailorActivity : AppCompatActivity() {
         }
         container.addView(statusView)
 
-        val actionRow = LinearLayout(this).apply {
+        actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             visibility = View.GONE
-            tag = "actions"
         }
         val copyBtn = TextView(this).apply {
             text = "复制"
@@ -214,7 +214,7 @@ class ResumeTailorActivity : AppCompatActivity() {
                 onSuccess = { text ->
                     generated = text
                     outputView.text = text
-                    (findViewWithTag<View>("actions"))?.visibility = View.VISIBLE
+                    actionRow.visibility = View.VISIBLE
                     statusView.text = "已生成，可复制或分享。"
                 },
                 onFailure = { error ->
@@ -251,4 +251,5 @@ class ResumeTailorActivity : AppCompatActivity() {
         const val EXTRA_JD = "extra_jd"
     }
 }
+
 

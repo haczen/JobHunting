@@ -310,7 +310,7 @@
         <div class="field" style="margin-top:10px"><label>补充请求头（每行 key=value）</label><textarea id="a-console-headers" autocomplete="off" spellcheck="false"></textarea></div>
       </details>
       <div class="row" style="margin-top:10px"><button class="btn" id="a-console-save">校验并加密托管</button><span class="muted" id="a-console-result"></span></div>
-      <p class="muted">51job：请在已登录的 <code>we.51job.com</code> 用户中心执行新命令，它会读取本地存储的 <code>token</code> 和 <code>accountId</code> 并自动转换成平台请求头。只有仍提示缺字段时，才需要从 Network 补充。</p>
+      <p class="muted">51job：在已登录的用户中心运行命令，系统读取 <code>token</code>/<code>accountId</code> 并映射到请求头。鱼泡：若返回业务码 401，需要重新登录获取新令牌；业务码 400 表示当前请求还缺动态签名/设备参数，重复粘同一份 Cookie 无效。</p>
       <details style="margin-top:16px">
         <summary class="muted">备用：协议登录流程（仅完整实现的方式可用）</summary>
       <div class="row" style="margin-top:10px">

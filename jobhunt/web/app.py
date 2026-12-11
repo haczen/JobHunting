@@ -1119,10 +1119,20 @@ def create_app(
             if payload.platform == "job51":
                 present = {k.lower() for k in credential.get("headers", {})}
                 missing = [name for name in ("user-token", "account-id", "uuid") if name not in present]
+            message = "登录态未通过平台验证，请核对当前登录会话中的字段。"
+            if payload.platform == "yupao":
+                if "业务码 401" in heartbeat.note:
+                    message = "鱼泡业务码 401：当前登录令牌已失效或被拒绝。请在鱼泡重新登录，再从新会话获取令牌；重复粘贴这份 Cookie 无效。"
+                elif "业务码 400" in heartbeat.note:
+                    message = "鱼泡业务码 400：会话请求缺少当前页面生成的签名/设备字段。仅复制 Cookie 不足以完成验证。"
+                else:
+                    message = "鱼泡未确认登录；请查看平台心跳的业务码和当前会话状态。"
+            elif payload.platform == "job51" and missing:
+                message = "51job 缺少用户请求头：" + ", ".join(missing)
             return Response(
                 content=json.dumps({
                     "status": "not_verified",
-                    "message": "登录态尚未通过平台验证。请从 Network 的用户信息请求复制 Cookie 和必要请求头后重试。",
+                    "message": message,
                     "missing_fields": missing,
                     "heartbeat": heartbeat.as_dict(),
                 }, ensure_ascii=False),

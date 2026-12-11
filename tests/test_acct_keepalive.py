@@ -292,7 +292,7 @@ def test_heartbeat_yupao_posts_json(
     client.close()
     assert result.ok is True
     assert seen["method"] == "POST"
-    assert seen["body"] == "{}"
+    assert seen["body"] == '{"token":"T"}'
 
 
 def test_heartbeat_no_set_cookie_no_new_rev(

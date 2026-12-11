@@ -215,6 +215,15 @@ def _classify(
         return RESULT_ERROR, f"请求失败 (HTTP {resp.status_code})"
     if config.is_logged_in(resp):
         return RESULT_OK, "登录态有效"
+    if config.platform == "yupao":
+        try:
+            payload = resp.json()
+            if isinstance(payload, dict):
+                code = payload.get("code")
+                if isinstance(code, (int, str)):
+                    return RESULT_NEED_LOGIN, f"鱼泡业务码 {str(code)[:24]}：登录态未通过"
+        except (ValueError, TypeError):
+            pass
     return RESULT_NEED_LOGIN, "响应判定为未登录"
 
 
@@ -274,6 +283,12 @@ def run_heartbeat(
     resp: httpx.Response | None = None
     error_note = ""
     request_kwargs = config.request_kwargs()
+    body = request_kwargs.get("json")
+    if platform == "yupao":
+        token = next((str(value) for name, value in headers.items()
+                      if name.lower() == "token" and value), "")
+        if token:
+            body = {**(body or {}), "token": token}
     try:
         req_url, sign_headers = config.prepare()
         headers.update(sign_headers)
@@ -281,7 +296,7 @@ def run_heartbeat(
             config.method,
             req_url,
             headers=headers,
-            json=request_kwargs.get("json"),
+            json=body,
         )
     except httpx.HTTPError as exc:
         error_note = f"网络错误: {type(exc).__name__}"

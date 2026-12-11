@@ -1103,7 +1103,10 @@ def create_app(
         headers.update(payload.headers)
         cookie = "; ".join(part for part in (cookie, payload.cookie) if part)
         try:
-            credential = acct_importer.import_credential(payload.platform, cookie=cookie, headers=headers, ua=ua)
+            credential = acct_importer.complete_login_headers(
+                payload.platform,
+                acct_importer.import_credential(payload.platform, cookie=cookie, headers=headers, ua=ua),
+            )
             if not acct_importer.has_login_material(credential):
                 raise HTTPException(status_code=422, detail="未提取到登录字段；请先登录平台，必要时补充 Network 请求中的 Cookie")
             credential, heartbeat = _check_login_credential(payload.platform, credential)
@@ -1140,12 +1143,15 @@ def create_app(
         key = _vault_key()
         platform = acct_platforms.normalize_platform(payload.platform)
         try:
-            credential = acct_importer.import_credential(
+            credential = acct_importer.complete_login_headers(
                 platform,
-                cookie=payload.cookie,
-                headers=payload.headers or None,
-                ua=payload.ua,
-                proxy=payload.proxy,
+                acct_importer.import_credential(
+                    platform,
+                    cookie=payload.cookie,
+                    headers=payload.headers or None,
+                    ua=payload.ua,
+                    proxy=payload.proxy,
+                ),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

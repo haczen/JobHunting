@@ -462,6 +462,19 @@ def import_credential(
     return cred
 
 
+def complete_login_headers(platform: str, credential: dict[str, Any]) -> dict[str, Any]:
+    """补齐可从已导入 Cookie 推导的请求头，不修改调用方原字典。"""
+    cred = dict(credential)
+    if _norm_platform(platform) == "yupao":
+        cookies = cred.get("cookies") or {}
+        headers = dict(cred.get("headers") or {})
+        token = next((value for name, value in cookies.items() if name.lower() == "token" and value), "")
+        if token and not any(name.lower() == "token" and value for name, value in headers.items()):
+            headers["token"] = token
+        cred["headers"] = headers
+    return cred
+
+
 def has_login_material(cred: Mapping[str, Any] | None) -> bool:
     """判断凭证字典里是否至少有一个登录字段."""
     if not cred:

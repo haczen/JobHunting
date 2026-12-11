@@ -12,14 +12,14 @@ android {
         applicationId = "com.jobhunter.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "2.2.5"
+        versionCode = 16
+        versionName = "2.2.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
-        create("debug") {
+        create("ciDebug") {
             storeFile = file("../debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
@@ -29,7 +29,7 @@ android {
 
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("ciDebug")
         }
         release {
             isMinifyEnabled = false
@@ -79,6 +79,7 @@ dependencies {
 // 如果需要支持 Markdown 表格，再多加这一行（不需要表格可不加）：
     implementation("io.noties.markwon:ext-tables:4.6.2")
 }
+
 
 
 

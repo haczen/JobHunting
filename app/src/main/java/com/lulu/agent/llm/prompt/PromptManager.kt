@@ -37,7 +37,7 @@ class PromptManager(
     }
 
     /** 装配岗位契合度评估请求 */
-    fun buildEvaluationRequest(
+    suspend fun buildEvaluationRequest(
         rawJob: ScrapedRawJob,
         model: String = DeepSeekChatRequest.MODEL_CHAT
     ): DeepSeekChatRequest {
@@ -53,9 +53,18 @@ class PromptManager(
             jobDescription = rawJob.jobDescription
         )
 
+        val knowledge = knowledgeBlock(
+            rawJob.title, rawJob.companyName, rawJob.jobDescription, limit = 4
+        )
+        val finalPrompt = if (knowledge.isBlank()) {
+            userPrompt
+        } else {
+            userPrompt + "\n\n【可引用的真实素材（评估时作为能力证据，不得编造）】\n" + knowledge
+        }
+
         return DeepSeekChatRequest.buildJsonRequest(
             systemPrompt = JDEvaluatePrompt.SYSTEM_PROMPT,
-            userPrompt = userPrompt,
+            userPrompt = finalPrompt,
             model = model,
             temperature = 0.2
         )
@@ -134,7 +143,7 @@ class PromptManager(
     }
 
     /** 装配深度分析提示词 */
-    fun buildDeepAnalysisPrompts(job: JobEntity): Pair<String, String> {
+    suspend fun buildDeepAnalysisPrompts(job: JobEntity): Pair<String, String> {
         val resume = configRepository.getResumeMarkdown().ifBlank {
             "求职者未填写简历，请从高级工程师通用职业发展视角给出建议。"
         }
@@ -169,7 +178,16 @@ $resume
 - 岗位职责与要求(JD):
 $jd"""
 
-        return systemPrompt to userPrompt
+        val knowledge = knowledgeBlock(
+            job.title, job.companyName, job.jobDescription, limit = 6
+        )
+        val finalPrompt = if (knowledge.isBlank()) {
+            userPrompt
+        } else {
+            userPrompt + "\n\n------------------------\n【可引用的真实素材（分析时作为能力证据，不得编造）】\n" + knowledge
+        }
+
+        return systemPrompt to finalPrompt
     }
 
     /**

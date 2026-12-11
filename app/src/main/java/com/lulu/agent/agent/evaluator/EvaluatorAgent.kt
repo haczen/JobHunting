@@ -58,7 +58,7 @@ class EvaluatorAgent(
 
         return llmResult.fold(
             onSuccess = { response ->
-                val result = EvaluatorResult.fromLLMResponse(rawJob, response, scoreThreshold = 70)
+                val result = EvaluatorResult.fromLLMResponse(rawJob, response, scoreThreshold = configRepository.getMatchThreshold())
 
                 val status = if (result.isApproved) JobEntity.STATUS_EVALUATED else JobEntity.STATUS_REJECTED
                 jobRepository.saveEvaluationResult(

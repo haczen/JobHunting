@@ -499,11 +499,12 @@ class HistoryRecordActivity : AppCompatActivity() {
                 }
             }
 
-            if (item.matchScore >= 70) {
+            val matchThreshold = com.lulu.agent.data.pref.AppSettings.getInstance(context).getMatchThreshold()
+            if (item.matchScore >= matchThreshold) {
                 holder.scoreTv.text = "契合度: ${item.matchScore}分"
                 holder.scoreTv.setTextColor(Color.parseColor("#2BA471"))
                 holder.scoreTv.background = getPillDrawable("#EBF6F1")
-            } else if (item.matchScore in 0..69) {
+            } else if (item.matchScore in 0 until matchThreshold) {
                 holder.scoreTv.text = "契合度: ${item.matchScore}分"
                 holder.scoreTv.setTextColor(Color.parseColor("#94A3B8"))
                 holder.scoreTv.background = getPillDrawable("#F0F2F5")

@@ -766,6 +766,32 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(title)
 
+        fun showMatchThresholdDialog() {
+            val settings = com.lulu.agent.data.pref.AppSettings.getInstance(this)
+            val padding = (12 * resources.displayMetrics.density).toInt()
+            val input = android.widget.EditText(this).apply {
+                setText(settings.getMatchThreshold().toString())
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setSelectAllOnFocus(true)
+                setPadding(padding, padding, padding, padding)
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("契合度阈值")
+                .setMessage("达到或超过该分数的岗位视为意向岗位，并进入打招呼流程。范围 0-100。")
+                .setView(input)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存") { _, _ ->
+                    val value = input.text.toString().trim().toIntOrNull()
+                    if (value == null || value !in 0..100) {
+                        Toast.makeText(this, "请输入 0-100 的整数", Toast.LENGTH_SHORT).show()
+                    } else {
+                        settings.setMatchThreshold(value)
+                        Toast.makeText(this, "已保存：${value} 分以上视为意向岗位", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .show()
+        }
+
         fun createSettingItem(icon: String, text: String, onClick: () -> Unit): View {
             return LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -805,6 +831,9 @@ class MainActivity : AppCompatActivity() {
         })
         container.addView(createSettingItem("📝", "个人简历与背景设定") {
             startActivity(Intent(this, ResumeEditorActivity::class.java))
+        })
+        container.addView(createSettingItem("🎯", "契合度阈值（${com.lulu.agent.data.pref.AppSettings.getInstance(this).getMatchThreshold()} 分以上视为意向岗位）") {
+            showMatchThresholdDialog()
         })
         container.addView(createSettingItem("🔋", "忽略电池优化 (防断流)") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

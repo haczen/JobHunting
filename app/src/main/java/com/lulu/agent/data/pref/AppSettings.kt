@@ -41,6 +41,11 @@ class AppSettings(context: Context) {
     fun isFilterOutsourcing(): Boolean = prefs.getBoolean(KEY_FILTER_OUTSOURCING, true)
     fun setFilterOutsourcing(filter: Boolean) = prefs.edit().putBoolean(KEY_FILTER_OUTSOURCING, filter).apply()
 
+    /** 契合度阈值：达到该分数视为意向岗位 */
+    fun getMatchThreshold(): Int = prefs.getInt(KEY_MATCH_THRESHOLD, 70).coerceIn(0, 100)
+    fun setMatchThreshold(value: Int) =
+        prefs.edit().putInt(KEY_MATCH_THRESHOLD, value.coerceIn(0, 100)).apply()
+
     fun isPaused(): Boolean = prefs.getBoolean(KEY_IS_PAUSED, false)
     fun setPaused(paused: Boolean) = prefs.edit().putBoolean(KEY_IS_PAUSED, paused).apply()
 
@@ -51,6 +56,7 @@ class AppSettings(context: Context) {
         private const val KEY_MIN_SALARY_K = "min_salary_k"
         private const val KEY_FILTER_OUTSOURCING = "filter_outsourcing"
         private const val KEY_IS_PAUSED = "isPause"
+        private const val KEY_MATCH_THRESHOLD = "match_threshold"
 
         @Volatile
         private var instance: AppSettings? = null

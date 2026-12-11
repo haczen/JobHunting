@@ -621,11 +621,12 @@ class JobDetailActivity : AppCompatActivity() {
         val (statusLabel, _, _) = resolveStatusStyle(job)
         summaryStatusTv.text = "当前进度：$statusLabel"
 
-        if (job.matchScore >= 70) {
+        val matchThreshold = com.lulu.agent.data.pref.AppSettings.getInstance(this).getMatchThreshold()
+        if (job.matchScore >= matchThreshold) {
             summaryScoreTv.text = "契合度: ${job.matchScore}分"
             summaryScoreTv.setTextColor(Color.parseColor("#2BA471"))
             summaryScoreTv.background = getPillDrawable("#EBF6F1")
-        } else if (job.matchScore in 0..69) {
+        } else if (job.matchScore in 0 until matchThreshold) {
             summaryScoreTv.text = "契合度: ${job.matchScore}分"
             summaryScoreTv.setTextColor(colorTextSub)
             summaryScoreTv.background = getPillDrawable("#F0F2F5")

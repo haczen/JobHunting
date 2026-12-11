@@ -27,6 +27,9 @@ class ConfigRepository(
     fun isFilterOutsourcing(): Boolean = appSettings.isFilterOutsourcing()
     fun setFilterOutsourcing(filter: Boolean) = appSettings.setFilterOutsourcing(filter)
 
+    fun getMatchThreshold(): Int = appSettings.getMatchThreshold()
+    fun setMatchThreshold(value: Int) = appSettings.setMatchThreshold(value)
+
     fun isPaused(): Boolean = appSettings.isPaused()
     fun setPaused(paused: Boolean) = appSettings.setPaused(paused)
 }

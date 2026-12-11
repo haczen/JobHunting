@@ -12,7 +12,7 @@ def test_yupao_token_is_sent_in_header_and_body():
     conn = db.connect(":memory:")
     account_id = store.add_account(conn, "yupao", credential={
         "cookies": {"TOKEN": "fake-jwt-value"},
-        "headers": {"token": "fake-jwt-value"},
+        "headers": {"token": "fake-jwt-value", "deviceId": "cached-device"},
     }, key=key)
 
     def handler(request):

@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import random
 import sqlite3
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
 import httpx
 
-from . import health, platforms, store
+from . import health, platforms, store, yupao_sign
 
 #: 心跳间隔下限 (分钟)
 MIN_INTERVAL_MINUTES = 20.0
@@ -227,6 +228,71 @@ def _classify(
     return RESULT_NEED_LOGIN, "响应判定为未登录"
 
 
+def _yupao_token(credential: Mapping[str, Any]) -> str:
+    """从凭证里取出鱼泡登录令牌 (优先请求头, 其次 Cookie)."""
+    for section in ("headers", "cookies"):
+        values = credential.get(section) or {}
+        if not isinstance(values, Mapping):
+            continue
+        for name, value in values.items():
+            if str(name).lower() == "token" and value:
+                return str(value)
+    return ""
+
+
+def _yupao_heartbeat(
+    conn: sqlite3.Connection,
+    account_id: int,
+    client: httpx.Client,
+    credential: Mapping[str, Any],
+    ua: str,
+    key: Any,
+    timeout: float,
+) -> tuple[httpx.Response | None, str, Mapping[str, Any]]:
+    """鱼泡专用心跳: 补 deviceId, 按站点算法签名后请求用户中心."""
+    token = _yupao_token(credential)
+    if not token:
+        return None, "缺少鱼泡登录令牌", credential
+
+    headers = credential.get("headers") or {}
+    device_id = str(headers.get("deviceId") or "") if isinstance(headers, Mapping) else ""
+    rng = random.SystemRandom()
+    now_ms = int(time.time() * 1000)
+    updated: Mapping[str, Any] = credential
+    if not device_id:
+        device_id = yupao_sign.fetch_device_id(
+            client, token, now_ms=now_ms, nonce=yupao_sign.make_nonce(rng),
+            ua=ua, timeout=timeout,
+        )
+        if device_id:
+            merged = dict(credential)
+            merged_headers = dict(headers) if isinstance(headers, Mapping) else {}
+            merged_headers["deviceId"] = device_id
+            merged["headers"] = merged_headers
+            try:
+                store.save_credential(conn, account_id, merged, key=key)
+                updated = merged
+            except Exception:  # noqa: BLE001 - 写回失败不影响本次心跳
+                updated = merged
+
+    try:
+        response = yupao_sign.post_signed(
+            client,
+            yupao_sign.USER_CENTER_PATH,
+            {"token": token},
+            token,
+            device_id=device_id,
+            ua=ua,
+            userrole=str(headers.get("userrole") or "2") if isinstance(headers, Mapping) else "2",
+            now_ms=now_ms,
+            nonce=yupao_sign.make_nonce(rng),
+            timeout=timeout,
+        )
+    except httpx.HTTPError as exc:
+        return None, f"网络错误: {type(exc).__name__}", updated
+    return response, "", updated
+
+
 def run_heartbeat(
     conn: sqlite3.Connection,
     account_id: int | Any,
@@ -283,26 +349,24 @@ def run_heartbeat(
     resp: httpx.Response | None = None
     error_note = ""
     request_kwargs = config.request_kwargs()
-    body = request_kwargs.get("json")
     if platform == "yupao":
-        token = next((str(value) for name, value in headers.items()
-                      if name.lower() == "token" and value), "")
-        if token:
-            body = {**(body or {}), "token": token}
-    try:
-        req_url, sign_headers = config.prepare()
-        headers.update(sign_headers)
-        resp = http_client.request(
-            config.method,
-            req_url,
-            headers=headers,
-            json=body,
+        resp, error_note, credential = _yupao_heartbeat(
+            conn, aid, http_client, credential, ua, key, timeout,
         )
-    except httpx.HTTPError as exc:
-        error_note = f"网络错误: {type(exc).__name__}"
-    finally:
-        if owned:
-            http_client.close()
+    else:
+        try:
+            req_url, sign_headers = config.prepare()
+            headers.update(sign_headers)
+            resp = http_client.request(
+                config.method,
+                req_url,
+                headers=headers,
+                json=request_kwargs.get("json"),
+            )
+        except httpx.HTTPError as exc:
+            error_note = f"网络错误: {type(exc).__name__}"
+    if owned:
+        http_client.close()
 
     result = HeartbeatResult(
         account_id=aid,

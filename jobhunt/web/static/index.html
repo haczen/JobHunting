@@ -305,7 +305,12 @@
       <div class="row"><button class="btn ghost" id="a-open-site">打开平台官网</button><button class="btn ghost" id="a-copy-command">复制 Console 命令</button></div>
       <div class="field" style="margin-top:10px"><label>在平台官网 Console 执行</label><textarea id="a-console-command" readonly spellcheck="false" style="min-height:140px"></textarea></div>
       <div class="field" style="margin-top:10px"><label>粘贴 Console 输出 JSON</label><textarea id="a-console-output" autocomplete="off" spellcheck="false" placeholder='{"platform":"zhipin","cookie":"...","storage":{},"ua":"..."}'></textarea></div>
-      <div class="row"><button class="btn" id="a-console-save">校验并加密托管</button></div>
+      <details id="a-console-extra" style="margin-top:10px"><summary class="muted">心跳未通过？补充 Network 请求中的 Cookie / 请求头</summary>
+        <div class="field" style="margin-top:10px"><label>补充 Cookie（含 HttpOnly）</label><textarea id="a-console-cookie" autocomplete="off" spellcheck="false"></textarea></div>
+        <div class="field" style="margin-top:10px"><label>补充请求头（每行 key=value）</label><textarea id="a-console-headers" autocomplete="off" spellcheck="false"></textarea></div>
+      </details>
+      <div class="row" style="margin-top:10px"><button class="btn" id="a-console-save">校验并加密托管</button><span class="muted" id="a-console-result"></span></div>
+      <p class="muted">51job：登录后在 Network 里找到 <code>cupid.51job.com/open/user-setting/user-info</code>，从该请求的 Request Headers 补上 <code>user-token</code>、<code>account-id</code>、<code>uuid</code>。Cookie 和页面 Console 输出单独提交通常不足以登录。</p>
       <details style="margin-top:16px">
         <summary class="muted">备用：协议登录流程（仅完整实现的方式可用）</summary>
       <div class="row" style="margin-top:10px">
@@ -831,12 +836,28 @@
     var capture;
     try { capture = JSON.parse($("a-console-output").value); }
     catch (e) { toast("请粘贴 Console 输出的完整 JSON", true); return; }
+    $("a-console-save").disabled = true;
+    $("a-console-result").textContent = "正在校验平台登录态…";
     api("/api/accounts/console", { method: "POST", body: JSON.stringify({
-      platform: $("a-add-platform").value, alias: $("a-add-alias").value.trim(), capture: capture
+      platform: $("a-add-platform").value, alias: $("a-add-alias").value.trim(), capture: capture,
+      cookie: $("a-console-cookie").value.trim(), headers: parseHeaders($("a-console-headers").value)
     }) }).then(function () {
       $("a-console-output").value = "";
+      $("a-console-cookie").value = "";
+      $("a-console-headers").value = "";
+      $("a-console-result").textContent = "平台校验成功";
       toast("平台心跳通过，会话已加密托管"); loadAccounts();
-    }).catch(function (err) { toast("校验失败: " + err.message, true); });
+    }).catch(function (err) {
+      var message = err.message;
+      try {
+        var parsed = JSON.parse(message);
+        message = parsed.message || parsed.detail || message;
+        if (parsed.missing_fields && parsed.missing_fields.length) message += "；缺少请求头：" + parsed.missing_fields.join(", ");
+      } catch (e) {}
+      $("a-console-result").textContent = message;
+      $("a-console-extra").open = true;
+      toast("校验未通过，请补充请求信息", true);
+    }).finally(function () { $("a-console-save").disabled = false; });
   });
   refreshConsoleCommand();
 
@@ -963,10 +984,13 @@
         $("a-add-cookie").value = "";
         $("a-add-headers").value = "";
         $("a-add-alias").value = "";
-        toast("账号已导入并加密保存");
-  loadAccounts();
-  loadLoginMethods();
-      }).catch(function (err) { toast("导入失败: " + err.message, true); });
+        toast("平台心跳通过，账号已加密保存");
+        loadAccounts();
+      }).catch(function (err) {
+        var message = err.message;
+        try { var parsed = JSON.parse(message); message = parsed.message || parsed.detail || message; } catch (e) {}
+        toast("导入未通过: " + message, true);
+      });
   });
 
   function showAccountTimeline(id) {
@@ -1077,6 +1101,8 @@
   // 首屏
   loadIntents();
   loadJobs();
+  loadAccounts();
+  loadLoginMethods();
 })();
 </script>
 </body>

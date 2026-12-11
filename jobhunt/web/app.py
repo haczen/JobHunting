@@ -162,11 +162,14 @@ class ResumeIn(BaseModel):
 
 
 class AccountConsoleIn(BaseModel):
-    """从招聘站 Console 复制的限定结构；登录态经心跳验证后保存."""
+    """招聘站 Console 输出，可附加 Network 请求中的 Cookie 和请求头。"""
 
     platform: str
     alias: str = ""
     capture: dict[str, Any]
+    cookie: str = ""
+    headers: dict[str, str] = Field(default_factory=dict)
+    account_id: int | None = None
 
 
 class AccountImportIn(BaseModel):
@@ -1074,7 +1077,17 @@ def create_app(
             raise HTTPException(status_code=400, detail="浏览器标识格式不正确")
         if any(not isinstance(k, str) or not isinstance(v, str) or len(k) > 100 or len(v) > 4096 for k, v in storage.items()):
             raise HTTPException(status_code=400, detail="站点存储格式不正确")
+        if not isinstance(payload.cookie, str) or len(payload.cookie) > 20000 or len(payload.headers) > 64:
+            raise HTTPException(status_code=400, detail="补充字段格式不正确")
+        if any(not isinstance(k, str) or not isinstance(v, str) or len(k) > 100 or len(v) > 4096 for k, v in payload.headers.items()):
+            raise HTTPException(status_code=400, detail="补充请求头格式不正确")
+        if payload.account_id is not None:
+            existing = _load_or_404(conn, payload.account_id)
+            if existing.platform != payload.platform:
+                raise HTTPException(status_code=400, detail="账号平台不匹配")
         headers = {name: value for name, value in storage.items() if acct_importer.is_login_field(payload.platform, name, "header")}
+        headers.update(payload.headers)
+        cookie = "; ".join(part for part in (cookie, payload.cookie) if part)
         try:
             credential = acct_importer.import_credential(payload.platform, cookie=cookie, headers=headers, ua=ua)
             if not acct_importer.has_login_material(credential):
@@ -1085,15 +1098,21 @@ def create_app(
         except Exception:
             raise HTTPException(status_code=400, detail="登录态校验出错，请确认复制内容后重试") from None
         if not heartbeat.ok:
+            missing = []
+            if payload.platform == "job51":
+                present = {k.lower() for k in credential.get("headers", {})}
+                missing = [name for name in ("user-token", "account-id", "uuid") if name not in present]
             return Response(
                 content=json.dumps({
-                    "status": "not_verified", "message": "平台尚未确认登录；Console 无法读取 HttpOnly Cookie，可从 Network 复制请求头后在备用区域补充。",
+                    "status": "not_verified",
+                    "message": "登录态尚未通过平台验证。请从 Network 的用户信息请求复制 Cookie 和必要请求头后重试。",
+                    "missing_fields": missing,
                     "heartbeat": heartbeat.as_dict(),
                 }, ensure_ascii=False),
                 status_code=422, media_type="application/json",
             )
         try:
-            account = _save_login_account(conn, payload.platform, payload.alias, "console", credential, heartbeat)
+            account = _save_login_account(conn, payload.platform, payload.alias, "console", credential, heartbeat, payload.account_id)
         except Exception:
             raise HTTPException(status_code=400, detail="加密保存登录态失败") from None
         return {"status": "success", "account": account, "heartbeat": heartbeat.as_dict()}
@@ -1121,34 +1140,22 @@ def create_app(
                 status_code=400,
                 detail="未识别到该平台的登录字段: 请检查粘贴的 Cookie/Token 是否正确",
             )
-        quota = {
-            str(k): int(v) for k, v in (payload.daily_quota or {}).items()
-        }
         try:
-            account_id = acct_store.add_account(
-                conn,
-                platform,
-                payload.alias,
-                credential=credential,
-                key=key,
-                daily_quota=quota or None,
-                proxy=payload.proxy,
-                tags=payload.tags,
-                login_method=payload.login_method or "import",
-            )
-        except vault.VaultError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        acct_store.add_event(
-            conn,
-            account_id,
-            "login",
-            acct_importer.describe(platform, credential),
-        )
-        account = _load_or_404(conn, account_id)
-        data = _account_public(account)
-        # 只回传"导入了哪些字段", 不回传任何值
-        data["imported_fields"] = acct_importer.redact_credential(credential)
-        return data
+            quota = {str(k): int(v) for k, v in (payload.daily_quota or {}).items()}
+            credential, heartbeat = _check_login_credential(platform, credential)
+            if not heartbeat.ok:
+                return Response(
+                    content=json.dumps({"status": "not_verified", "message": "平台未确认登录，未创建账号；请提供登录后的完整 Cookie/请求头。", "heartbeat": heartbeat.as_dict()}, ensure_ascii=False),
+                    status_code=422, media_type="application/json",
+                )
+            account = _save_login_account(conn, platform, payload.alias, payload.login_method or "import", credential, heartbeat)
+            if quota:
+                acct_store.update_account(conn, account["id"], daily_quota=quota)
+                account = _account_public(_load_or_404(conn, account["id"]))
+        except Exception:
+            raise HTTPException(status_code=400, detail="登录态验证或加密保存失败") from None
+        account["imported_fields"] = acct_importer.redact_credential(credential)
+        return account
 
     @app.post("/api/accounts/{account_id}/heartbeat")
     def heartbeat_account(

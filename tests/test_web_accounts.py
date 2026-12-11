@@ -47,8 +47,14 @@ def _make_client(db_path: str, **kwargs) -> TestClient:
 
 @pytest.fixture()
 def client(db_path, key):
-    with _make_client(db_path) as c:
+    heartbeat = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"code": 0, "zpData": {"userId": 1}})
+        if "zhipin.com" in str(request.url) else
+        httpx.Response(200, json={"status": "1", "resultbody": {"pureMobilePhone": "masked"}})
+    ))
+    with _make_client(db_path, heartbeat_client=heartbeat) as c:
         yield c
+    heartbeat.close()
 
 
 def _assert_no_secrets(text: str) -> None:
@@ -128,18 +134,15 @@ def test_import_headers(db_path, client, key):
             "headers": {"token": SECRET_TOKEN_VALUE, "uid": "42"},
         },
     )
-    assert resp.status_code == 201, resp.text
-    body = resp.json()
-    assert body["has_credential"] is True
+    assert resp.status_code == 422
+    assert resp.json()["status"] == "not_verified"
     _assert_no_secrets(resp.text)
 
     conn = db.connect(db_path)
     try:
-        cred = acct_store.load_credential(conn, body["id"], key=key)
+        assert acct_store.list_accounts(conn) == []
     finally:
         conn.close()
-    assert cred is not None
-    assert cred["headers"]["token"] == SECRET_TOKEN_VALUE
 
 
 def test_import_requires_key(db_path, monkeypatch):
@@ -241,7 +244,10 @@ def test_heartbeat_401_marks_need_login(db_path, key):
         transport=httpx.MockTransport(lambda r: httpx.Response(401, text="unauthorized"))
     )
     with _make_client(db_path, heartbeat_client=hb) as c:
-        body = _import_zhipin(c)
+        conn = db.connect(db_path)
+        body_id = acct_store.add_account(conn, "zhipin", "旧号", credential={"cookies": {"wt2": SECRET_COOKIE_VALUE}}, key=key)
+        conn.close()
+        body = {"id": body_id}
         data = c.post(f"/api/accounts/{body['id']}/heartbeat").json()
         assert data["ok"] is False
         assert data["kind"] == "need_login"

@@ -1,3 +1,4 @@
+<a href="https://linux.do"><img src="https://img.shields.io/badge/LINUX%20DO-%E7%A4%BE%E5%8C%BA-FFB003?style=flat-square" alt="LINUX DO 社区" /></a>
 # 职猎 JobHunter
 
 Android 端侧智能求职 Agent：在本机完成岗位巡查、契合度研判、破冰沟通、多轮代聊与简历定制。

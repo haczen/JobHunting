@@ -1,4 +1,4 @@
-package com.lulu.agent.ui.dashboard
+﻿package com.lulu.agent.ui.dashboard
 
 import android.content.Intent
 import android.graphics.Color
@@ -499,7 +499,7 @@ class HistoryRecordActivity : AppCompatActivity() {
                 }
             }
 
-            val matchThreshold = com.lulu.agent.data.pref.AppSettings.getInstance(context).getMatchThreshold()
+            val matchThreshold = com.lulu.agent.data.pref.AppSettings.getInstance(itemView.context).getMatchThreshold()
             if (item.matchScore >= matchThreshold) {
                 holder.scoreTv.text = "契合度: ${item.matchScore}分"
                 holder.scoreTv.setTextColor(Color.parseColor("#2BA471"))

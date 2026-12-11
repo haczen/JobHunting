@@ -65,20 +65,20 @@ class ApiKeyConfigActivity : AppCompatActivity() {
     private val testStatusPrefs by lazy { getSharedPreferences("llm_test_record", Context.MODE_PRIVATE) }
 
     // 规范视觉色盘
-    private val colorBg = Color.parseColor("#F8F9FB")
+    private val colorBg = Color.parseColor("#F5F7FA")
     private val colorCard = Color.WHITE
-    private val colorCardStroke = Color.parseColor("#EAECEF")
-    private val colorPrimary = Color.parseColor("#FA6542")         // 鹿鹿暖杏橙
-    private val colorPrimaryDark = Color.parseColor("#DE4F2C")     // 高对比深橙
-    private val colorPrimarySoft = Color.parseColor("#FFF4F0")     // 极淡微桃粉
-    private val colorTextMain = Color.parseColor("#1F2329")        // 高阶石板黑
-    private val colorTextSub = Color.parseColor("#646A73")         // 次级深灰
-    private val colorTextTip = Color.parseColor("#8F959E")         // 浅灰说明
+    private val colorCardStroke = Color.parseColor("#E2E8F0")
+    private val colorPrimary = Color.parseColor("#4F46E5")         // 职猎暖杏橙
+    private val colorPrimaryDark = Color.parseColor("#4338CA")     // 高对比深橙
+    private val colorPrimarySoft = Color.parseColor("#EEF2FF")     // 极淡微桃粉
+    private val colorTextMain = Color.parseColor("#0F172A")        // 高阶石板黑
+    private val colorTextSub = Color.parseColor("#475569")         // 次级深灰
+    private val colorTextTip = Color.parseColor("#94A3B8")         // 浅灰说明
     private val colorSuccess = Color.parseColor("#2BA471")         // 成功绿
     private val colorSuccessSoft = Color.parseColor("#EBF6F1")
     private val colorError = Color.parseColor("#E05244")           // 警戒红
     private val colorErrorSoft = Color.parseColor("#FEECE8")
-    private val colorInputBg = Color.parseColor("#F4F6F9")         // 输入框底色
+    private val colorInputBg = Color.parseColor("#F1F5F9")         // 输入框底色
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

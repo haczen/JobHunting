@@ -202,7 +202,7 @@ class FloatingHUDService : Service() {
         }
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("鹿鹿求职搭子正在运行")
+            .setContentTitle("职猎求职搭子正在运行")
             .setContentText("全双工智能沟通与巡查中枢已就绪")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setPriority(NotificationCompat.PRIORITY_LOW)

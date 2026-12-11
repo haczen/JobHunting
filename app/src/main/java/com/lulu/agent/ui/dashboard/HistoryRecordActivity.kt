@@ -29,7 +29,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 鹿鹿 (Lulu) - 岗位投递与评估手账 (温润手账治愈风)
+ * 职猎 (Lulu) - 岗位投递与评估手账 (温润手账治愈风)
  */
 class HistoryRecordActivity : AppCompatActivity() {
 
@@ -43,13 +43,13 @@ class HistoryRecordActivity : AppCompatActivity() {
     private val adapter = HistoryAdapter(records)
     private var currentQuery: String = ""
 
-    private val colorBg = Color.parseColor("#F8F9FB")
+    private val colorBg = Color.parseColor("#F5F7FA")
     private val colorCard = Color.WHITE
     private val colorCardStroke = Color.parseColor("#F0F2F5")
-    private val colorPrimary = Color.parseColor("#FA6542")
-    private val colorTextMain = Color.parseColor("#1F2329")
-    private val colorTextSub = Color.parseColor("#8F959E")
-    private val colorThoughtBg = Color.parseColor("#F4F6F9")
+    private val colorPrimary = Color.parseColor("#4F46E5")
+    private val colorTextMain = Color.parseColor("#0F172A")
+    private val colorTextSub = Color.parseColor("#94A3B8")
+    private val colorThoughtBg = Color.parseColor("#F1F5F9")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,7 +108,7 @@ class HistoryRecordActivity : AppCompatActivity() {
         }
 
         emptyTv = TextView(this).apply {
-            text = "🦌 还没有探路脚印呢\n启动小鹿后，每一次敲门和评价都会温存在这里~"
+            text = "还没有求职足迹呢\n启动职猎后，每一次敲门和评价都会温存在这里~"
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(colorTextSub)
@@ -217,7 +217,7 @@ class HistoryRecordActivity : AppCompatActivity() {
             }
 
             val title = TextView(this@HistoryRecordActivity).apply {
-                text = "小鹿的探路手账 🐾"
+                text = "求职手账 "
                 textSize = 18f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorTextMain)
@@ -283,9 +283,9 @@ class HistoryRecordActivity : AppCompatActivity() {
         adapter.notifyDataSetChanged()
         if (records.isEmpty()) {
             emptyTv.text = if (trimmed.isNotEmpty() && allRecords.isNotEmpty()) {
-                "🔍 没有找到匹配的探路记录\n换个关键词试试吧~"
+                "🔍 没有找到匹配的求职记录\n换个关键词试试吧~"
             } else {
-                "🦌 还没有探路脚印呢\n启动小鹿后，每一次敲门和评价都会温存在这里~"
+                "还没有求职足迹呢\n启动职猎后，每一次敲门和评价都会温存在这里~"
             }
             emptyTv.visibility = View.VISIBLE
         } else {
@@ -445,7 +445,7 @@ class HistoryRecordActivity : AppCompatActivity() {
                 holder.statusChip.setTextColor(Color.parseColor("#E05244"))
                 holder.statusChip.background = getPillDrawable("#FEECE8")
                 val reason = item.evalReason.ifBlank { "触发求职底线熔断" }
-                holder.reasonTv.text = "🚨 鹿鹿熔断：$reason"
+                holder.reasonTv.text = "🚨 职猎熔断：$reason"
             } else {
                 when (item.status) {
                     JobEntity.STATUS_CHATTING -> {
@@ -453,48 +453,48 @@ class HistoryRecordActivity : AppCompatActivity() {
                         holder.statusChip.setTextColor(Color.parseColor("#009688"))
                         holder.statusChip.background = getPillDrawable("#E0F2F1")
                         val cleanReason = item.evalReason.ifBlank { "正在与招聘方多轮交流中..." }
-                        holder.reasonTv.text = "🦌 鹿鹿跟进：$cleanReason"
+                        holder.reasonTv.text = " 职猎跟进：$cleanReason"
                     }
                     JobEntity.STATUS_DELIVERED -> {
                         holder.statusChip.text = "已投递 ✨"
                         holder.statusChip.setTextColor(Color.parseColor("#2BA471"))
                         holder.statusChip.background = getPillDrawable("#EBF6F1")
                         val cleanReason = item.evalReason.ifBlank { "已完成破冰打招呼与简历投递" }
-                        holder.reasonTv.text = "🦌 鹿鹿评语：$cleanReason"
+                        holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     JobEntity.STATUS_COMMUNICATED -> {
                         holder.statusChip.text = "已打招呼 💬"
-                        holder.statusChip.setTextColor(Color.parseColor("#FA6542"))
-                        holder.statusChip.background = getPillDrawable("#FFF4F0")
+                        holder.statusChip.setTextColor(Color.parseColor("#4F46E5"))
+                        holder.statusChip.background = getPillDrawable("#EEF2FF")
                         val cleanReason = item.evalReason.ifBlank { "已成功发起破冰问候" }
-                        holder.reasonTv.text = "🦌 鹿鹿评语：$cleanReason"
+                        holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     JobEntity.STATUS_EVALUATED -> {
                         holder.statusChip.text = "契合度高 🎯"
                         holder.statusChip.setTextColor(Color.parseColor("#2E7BE6"))
                         holder.statusChip.background = getPillDrawable("#EDF4FE")
                         val cleanReason = item.evalReason.ifBlank { "模型研判契合度高" }
-                        holder.reasonTv.text = "🦌 鹿鹿评语：$cleanReason"
+                        holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     JobEntity.STATUS_REJECTED -> {
                         holder.statusChip.text = "已跳过"
                         holder.statusChip.setTextColor(Color.parseColor("#E05244"))
                         holder.statusChip.background = getPillDrawable("#FEECE8")
                         val cleanReason = item.evalReason.ifBlank { "岗位评估未达标" }
-                        holder.reasonTv.text = "🦌 鹿鹿评语：$cleanReason"
+                        holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     JobEntity.STATUS_FILTERED_OUT -> {
                         holder.statusChip.text = "规则过滤"
                         holder.statusChip.setTextColor(Color.parseColor("#E05244"))
                         holder.statusChip.background = getPillDrawable("#FEECE8")
                         val cleanReason = item.evalReason.ifBlank { "命中本地过滤规则" }
-                        holder.reasonTv.text = "🦌 鹿鹿评语：$cleanReason"
+                        holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     else -> {
                         holder.statusChip.text = item.status
-                        holder.statusChip.setTextColor(Color.parseColor("#8F959E"))
+                        holder.statusChip.setTextColor(Color.parseColor("#94A3B8"))
                         holder.statusChip.background = getPillDrawable("#F0F2F5")
-                        holder.reasonTv.text = "🦌 鹿鹿评语：${item.evalReason.ifBlank { "正在分析岗位..." }}"
+                        holder.reasonTv.text = " 职猎评语：${item.evalReason.ifBlank { "正在分析岗位..." }}"
                     }
                 }
             }
@@ -505,7 +505,7 @@ class HistoryRecordActivity : AppCompatActivity() {
                 holder.scoreTv.background = getPillDrawable("#EBF6F1")
             } else if (item.matchScore in 0..69) {
                 holder.scoreTv.text = "契合度: ${item.matchScore}分"
-                holder.scoreTv.setTextColor(Color.parseColor("#8F959E"))
+                holder.scoreTv.setTextColor(Color.parseColor("#94A3B8"))
                 holder.scoreTv.background = getPillDrawable("#F0F2F5")
             } else {
                 holder.scoreTv.text = "契合度: --"

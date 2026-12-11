@@ -45,10 +45,10 @@ class ResumeTailorActivity : AppCompatActivity() {
 
     private var generated: String = ""
 
-    private val colorBg = Color.parseColor("#F8F9FB")
-    private val colorTextMain = Color.parseColor("#1F2329")
-    private val colorTextSub = Color.parseColor("#8F959E")
-    private val colorPrimary = Color.parseColor("#FA6542")
+    private val colorBg = Color.parseColor("#F5F7FA")
+    private val colorTextMain = Color.parseColor("#0F172A")
+    private val colorTextSub = Color.parseColor("#94A3B8")
+    private val colorPrimary = Color.parseColor("#4F46E5")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

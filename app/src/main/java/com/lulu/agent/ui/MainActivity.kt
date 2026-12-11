@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 /**
- * 鹿鹿 (Lulu) - 主控制台 (极简纯净 · 治愈温润风)
+ * 职猎 (Lulu) - 主控制台 (极简纯净 · 治愈温润风)
  */
 class MainActivity : AppCompatActivity() {
 
@@ -59,13 +59,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var brokenCountTv: TextView     // 熔断拦截岗位
 
     // 纯净视觉色盘
-    private val colorBg = Color.parseColor("#F8F9FB")
+    private val colorBg = Color.parseColor("#F5F7FA")
     private val colorCard = Color.WHITE
     private val colorCardStroke = Color.parseColor("#F0F2F5")
-    private val colorPrimary = Color.parseColor("#FA6542")
-    private val colorPrimarySoft = Color.parseColor("#FFF4F0")
-    private val colorTextMain = Color.parseColor("#1F2329")
-    private val colorTextSub = Color.parseColor("#8F959E")
+    private val colorPrimary = Color.parseColor("#4F46E5")
+    private val colorPrimarySoft = Color.parseColor("#EEF2FF")
+    private val colorTextMain = Color.parseColor("#0F172A")
+    private val colorTextSub = Color.parseColor("#94A3B8")
     private val colorSuccess = Color.parseColor("#2BA471")
     private val colorSuccessSoft = Color.parseColor("#EBF6F1")
 
@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val title = TextView(this@MainActivity).apply {
-                text = "鹿鹿 · 求职搭子 🦌"
+                text = "职猎 · 求职 Agent "
                 textSize = 21f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorTextMain)
@@ -202,7 +202,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val headerTv = TextView(this).apply {
-            text = "小鹿的出发准备"
+            text = "启动前准备"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTextSub)
@@ -211,8 +211,8 @@ class MainActivity : AppCompatActivity() {
         card.addView(headerTv)
 
         val (row1, btn1) = createPermRow(
-            icon = "🐾",
-            title = "敲门开路",
+            icon = "",
+            title = "无障碍权限",
             desc = "用于在 Boss 列表巡检与模拟手势",
             onAction = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         )
@@ -231,7 +231,7 @@ class MainActivity : AppCompatActivity() {
 
         val (row2, btn2) = createPermRow(
             icon = "💭",
-            title = "悄悄支招",
+            title = "悬浮窗权限",
             desc = "悬浮窗深度驾驶舱与运行状态看板",
             onAction = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -367,7 +367,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         statusTextTv = TextView(this).apply {
-            text = "小鹿待命 (就绪)"
+            text = "职猎待命 (就绪)"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorPrimary)
@@ -418,7 +418,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(topRow)
 
         mainActionButton = TextView(this).apply {
-            text = "🦌 启动鹿鹿 · 开始工作"
+            text = "🚀 启动职猎 · 开始工作"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -625,7 +625,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateEngineStateUi(state: EngineState) {
         if (state == EngineState.IDLE) {
-            statusTextTv.text = "小鹿待命 (随时出发)"
+            statusTextTv.text = "职猎待命 (随时出发)"
         } else {
             statusTextTv.text = state.title
         }
@@ -637,13 +637,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (state.isOperating()) {
-            mainActionButton.text = "☕ 鹿鹿喝口水 (暂停中)"
+            mainActionButton.text = "☕ 职猎已暂停 (暂停中)"
             mainActionButton.background = GradientDrawable().apply {
                 cornerRadius = dp2px(14).toFloat()
                 setColor(Color.parseColor("#F57C00"))
             }
         } else {
-            mainActionButton.text = "🦌 启动鹿鹿 · 开始工作"
+            mainActionButton.text = "🚀 启动职猎 · 开始工作"
             mainActionButton.background = GradientDrawable().apply {
                 cornerRadius = dp2px(14).toFloat()
                 setColor(colorPrimary)
@@ -703,13 +703,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (!BossAccessibilityService.isConnected()) {
-            Toast.makeText(this, "请先开启【敲门开路】权限", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "请先开启【无障碍权限】权限", Toast.LENGTH_SHORT).show()
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             return
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "请先开启【悄悄支招】权限", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "请先开启【悬浮窗权限】权限", Toast.LENGTH_SHORT).show()
             startActivity(
                 Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -738,7 +738,7 @@ class MainActivity : AppCompatActivity() {
         app.taskDispatcher.start(warmUpDelayMs = 4000L)
         updateEngineStateUi(EngineState.CHECKING_INBOX)
 
-        Toast.makeText(this, "🚀 鹿鹿已启航，优先巡检回复消息...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "🚀 职猎已启动，优先巡检回复消息...", Toast.LENGTH_SHORT).show()
     }
 
     private fun showSettingsDialog() {
@@ -754,7 +754,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "🎒 鹿鹿的百宝袋"
+            text = "⚙️ 设置中心"
             textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTextMain)

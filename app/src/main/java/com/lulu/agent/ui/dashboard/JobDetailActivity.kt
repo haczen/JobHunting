@@ -38,14 +38,14 @@ class JobDetailActivity : AppCompatActivity() {
         private const val TAB_CHAT = 3
     }
 
-    private val colorBg = Color.parseColor("#F8F9FB")
+    private val colorBg = Color.parseColor("#F5F7FA")
     private val colorCard = Color.WHITE
     private val colorCardStroke = Color.parseColor("#F0F2F5")
-    private val colorPrimary = Color.parseColor("#FA6542")
-    private val colorPrimarySoft = Color.parseColor("#FFF4F0")
-    private val colorTextMain = Color.parseColor("#1F2329")
-    private val colorTextSub = Color.parseColor("#8F959E")
-    private val colorThoughtBg = Color.parseColor("#F4F6F9")
+    private val colorPrimary = Color.parseColor("#4F46E5")
+    private val colorPrimarySoft = Color.parseColor("#EEF2FF")
+    private val colorTextMain = Color.parseColor("#0F172A")
+    private val colorTextSub = Color.parseColor("#94A3B8")
+    private val colorThoughtBg = Color.parseColor("#F1F5F9")
     private val colorError = Color.parseColor("#E05244")
 
     private lateinit var titleTv: TextView
@@ -166,7 +166,7 @@ class JobDetailActivity : AppCompatActivity() {
             }
 
             val title = TextView(this@JobDetailActivity).apply {
-                text = "岗位详情 🦌"
+                text = "岗位详情 "
                 textSize = 18f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(colorTextMain)
@@ -514,7 +514,7 @@ class JobDetailActivity : AppCompatActivity() {
         card.addView(headerRow)
 
         chatEmptyTv = TextView(this).apply {
-            text = "🦌 暂无沟通记录\n向该岗位打招呼或产生多轮对话后，历程会按时间顺序记录在这里~"
+            text = " 暂无沟通记录\n向该岗位打招呼或产生多轮对话后，历程会按时间顺序记录在这里~"
             textSize = 13f
             setTextColor(colorTextSub)
             setLineSpacing(dp2px(4).toFloat(), 1.0f)
@@ -669,9 +669,9 @@ class JobDetailActivity : AppCompatActivity() {
             val bubble = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 val bgHex = when (msg.senderRole) {
-                    ChatMessageEntity.ROLE_ME -> "#FFF4F0"
+                    ChatMessageEntity.ROLE_ME -> "#EEF2FF"
                     "ME_ACTION" -> "#EBF6F1"
-                    else -> "#F4F6F9"
+                    else -> "#F1F5F9"
                 }
                 background = GradientDrawable().apply {
                     cornerRadius = dp2px(12).toFloat()
@@ -694,7 +694,7 @@ class JobDetailActivity : AppCompatActivity() {
             val roleTv = TextView(this).apply {
                 text = when (msg.senderRole) {
                     ChatMessageEntity.ROLE_HR -> "招聘方"
-                    ChatMessageEntity.ROLE_ME -> "我 (鹿鹿)"
+                    ChatMessageEntity.ROLE_ME -> "我 (职猎)"
                     "ME_ACTION" -> "投递动作"
                     else -> msg.senderRole
                 }
@@ -744,11 +744,11 @@ class JobDetailActivity : AppCompatActivity() {
         return when (job.status) {
             JobEntity.STATUS_CHATTING -> Triple("深入沟通中 💬", "#009688", "#E0F2F1")
             JobEntity.STATUS_DELIVERED -> Triple("已投递 ✨", "#2BA471", "#EBF6F1")
-            JobEntity.STATUS_COMMUNICATED -> Triple("已打招呼 💬", "#FA6542", "#FFF4F0")
+            JobEntity.STATUS_COMMUNICATED -> Triple("已打招呼 💬", "#4F46E5", "#EEF2FF")
             JobEntity.STATUS_EVALUATED -> Triple("契合度高 🎯", "#2E7BE6", "#EDF4FE")
             JobEntity.STATUS_REJECTED -> Triple("已跳过", "#E05244", "#FEECE8")
             JobEntity.STATUS_FILTERED_OUT -> Triple("规则过滤", "#E05244", "#FEECE8")
-            else -> Triple(job.status, "#8F959E", "#F0F2F5")
+            else -> Triple(job.status, "#94A3B8", "#F0F2F5")
         }
     }
 

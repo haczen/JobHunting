@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,7 +33,6 @@ jobs:
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "platforms:"; ls "$ANDROID_HOME/platforms" 2>/dev/null
           exit 0
 
       - name: Set up Gradle
@@ -50,12 +52,28 @@ jobs:
             exit $status
           fi
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: jobhunter-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-
-
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          VERSION="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)"
+          if [ -z "$VERSION" ]; then VERSION="0.0.0"; fi
+          TAG="v${VERSION}"
+          APK="$(ls app/build/outputs/apk/debug/*.apk | head -n1)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --title "JobHunter ${TAG}" \
+              --notes "自动构建的调试版 APK。基于 [LuluAgent](https://github.com/fanyangcloud/LuluAgent)（Apache-2.0）二次开发，保留原始版权声明，详见 NOTICE。"
+          fi

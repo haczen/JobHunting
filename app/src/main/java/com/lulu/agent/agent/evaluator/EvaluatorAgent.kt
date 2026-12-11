@@ -5,6 +5,7 @@ import android.util.Log
 import com.lulu.agent.accessibility.model.ScrapedRawJob
 import com.lulu.agent.agent.base.BaseAgent
 import com.lulu.agent.data.local.entity.JobEntity
+import com.lulu.agent.data.pref.JobType
 import com.lulu.agent.data.repository.ConfigRepository
 import com.lulu.agent.data.repository.JobRepository
 import com.lulu.agent.llm.DeepSeekClient
@@ -29,7 +30,10 @@ class EvaluatorAgent(
     /**
      * 全流程深度评估一个岗位
      */
-    suspend fun evaluate(rawJob: ScrapedRawJob): EvaluatorResult {
+    suspend fun evaluate(
+        rawJob: ScrapedRawJob,
+        jobType: JobType = configRepository.getJobType()
+    ): EvaluatorResult {
         val jobId = rawJob.resolveJobId()
         val jobTitle = rawJob.title
         val company = rawJob.companyName
@@ -54,7 +58,7 @@ class EvaluatorAgent(
 
         // 3. DeepSeek 大模型深度语义打分
         sendAgentLog("🚀 交给模型进行深度技术栈与风险推演...")
-        val llmResult = deepSeekClient.evaluateJob(rawJob)
+        val llmResult = deepSeekClient.evaluateJob(rawJob, jobType)
 
         return llmResult.fold(
             onSuccess = { response ->

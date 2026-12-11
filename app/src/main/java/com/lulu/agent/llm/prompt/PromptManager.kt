@@ -2,6 +2,7 @@ package com.lulu.agent.llm.prompt
 
 import com.lulu.agent.accessibility.model.ScrapedRawJob
 import com.lulu.agent.accessibility.model.UnreadChatSession
+import com.lulu.agent.data.pref.JobType
 import com.lulu.agent.data.local.entity.ChatMessageEntity
 import com.lulu.agent.data.local.entity.JobEntity
 import com.lulu.agent.data.repository.ConfigRepository
@@ -41,7 +42,8 @@ class PromptManager(
     /** 装配岗位契合度评估请求 */
     suspend fun buildEvaluationRequest(
         rawJob: ScrapedRawJob,
-        model: String = DeepSeekChatRequest.MODEL_CHAT
+        model: String = DeepSeekChatRequest.MODEL_CHAT,
+        jobType: JobType = configRepository.getJobType()
     ): DeepSeekChatRequest {
         val resume = configRepository.getResumeMarkdown().ifBlank {
             "求职者尚未配置简历，请基于一个中高级技术岗位的标准背景评估。"
@@ -52,7 +54,8 @@ class PromptManager(
             jobTitle = rawJob.title,
             companyName = rawJob.companyName,
             salaryText = rawJob.salaryText,
-            jobDescription = rawJob.jobDescription
+            jobDescription = rawJob.jobDescription,
+            jobType = jobType
         )
 
         val knowledge = knowledgeBlock(
@@ -76,7 +79,8 @@ class PromptManager(
     suspend fun buildGreetingRequest(
         rawJob: ScrapedRawJob,
         highlights: List<String> = emptyList(),
-        model: String = DeepSeekChatRequest.MODEL_CHAT
+        model: String = DeepSeekChatRequest.MODEL_CHAT,
+        jobType: JobType = configRepository.getJobType()
     ): DeepSeekChatRequest {
         val resume = configRepository.getResumeMarkdown()
 
@@ -85,7 +89,8 @@ class PromptManager(
             jobTitle = rawJob.title,
             companyName = rawJob.companyName,
             jobDescription = rawJob.jobDescription,
-            highlights = highlights
+            highlights = highlights,
+            jobType = jobType
         )
         val knowledge = knowledgeBlock(
             rawJob.title, rawJob.companyName, rawJob.jobDescription
@@ -109,7 +114,8 @@ class PromptManager(
         session: UnreadChatSession,
         chatHistory: List<ChatMessageEntity>,
         jobDescription: String = "",
-        model: String = DeepSeekChatRequest.MODEL_CHAT
+        model: String = DeepSeekChatRequest.MODEL_CHAT,
+        jobType: JobType = configRepository.getJobType()
     ): DeepSeekChatRequest {
         val resume = configRepository.getResumeMarkdown().ifBlank {
             "求职者尚未配置简历，请按一名专业全栈工程师的标准作答。"
@@ -121,7 +127,8 @@ class PromptManager(
             companyName = session.companyName,
             salaryText = session.salaryText,
             chatHistory = chatHistory,
-            latestMessage = session.lastMessage
+            latestMessage = session.lastMessage,
+            jobType = jobType
         )
         // 检索时同时参考岗位 JD、HR 当前问题与最近几轮对话，确保能命中具体项目案例
         val retrievalQuery = buildString {

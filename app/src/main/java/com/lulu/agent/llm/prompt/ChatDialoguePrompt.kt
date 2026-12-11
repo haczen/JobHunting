@@ -1,5 +1,6 @@
 package com.lulu.agent.llm.prompt
 
+import com.lulu.agent.data.pref.JobType
 import com.lulu.agent.data.local.entity.ChatMessageEntity
 
 /**
@@ -41,7 +42,8 @@ object ChatDialoguePrompt {
         companyName: String,
         salaryText: String,
         chatHistory: List<ChatMessageEntity>,
-        latestMessage: String
+        latestMessage: String,
+        jobType: JobType = JobType.FULL_TIME
     ): String {
         val historyBuilder = StringBuilder()
         if (chatHistory.isNotEmpty()) {
@@ -57,6 +59,10 @@ object ChatDialoguePrompt {
 - 岗位名称: $jobTitle
 - 公司全称: $companyName
 - 薪资区间: $salaryText
+- 求职模式: ${jobType.displayName}
+
+【模式化沟通要求】：
+${jobType.promptGuidance}
 
 ------------------------
 【求职者简历背景】：

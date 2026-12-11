@@ -2,6 +2,7 @@ package com.lulu.agent.data.repository
 
 import com.lulu.agent.data.pref.AppSettings
 import com.lulu.agent.data.pref.EncryptedDataStore
+import com.lulu.agent.data.pref.JobType
 import com.lulu.agent.llm.config.LlmConfig
 
 class ConfigRepository(
@@ -29,6 +30,9 @@ class ConfigRepository(
 
     fun getMatchThreshold(): Int = appSettings.getMatchThreshold()
     fun setMatchThreshold(value: Int) = appSettings.setMatchThreshold(value)
+
+    fun getJobType(): JobType = appSettings.getJobType()
+    fun setJobType(jobType: JobType) = appSettings.setJobType(jobType)
 
     fun isPaused(): Boolean = appSettings.isPaused()
     fun setPaused(paused: Boolean) = appSettings.setPaused(paused)

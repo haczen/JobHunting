@@ -11,6 +11,7 @@ import com.lulu.agent.agent.base.BaseAgent
 import com.lulu.agent.agent.evaluator.EvaluatorResult
 import com.lulu.agent.data.local.entity.ChatMessageEntity
 import com.lulu.agent.data.local.entity.JobEntity
+import com.lulu.agent.data.pref.JobType
 import com.lulu.agent.data.repository.ConfigRepository
 import com.lulu.agent.data.repository.JobRepository
 import com.lulu.agent.llm.DeepSeekClient
@@ -43,6 +44,7 @@ class CommunicatorAgent(
     suspend fun executeGreeting(
         rawJob: ScrapedRawJob,
         evaluatorResult: EvaluatorResult,
+        jobType: JobType = configRepository.getJobType(),
         onSuccess: () -> Unit,
         onFailed: (String) -> Unit
     ) {
@@ -60,13 +62,16 @@ class CommunicatorAgent(
         }
 
         sendAgentLog("✍️ 正在让模型结合技术契合点构思破冰语...")
-        val greetingResult = deepSeekClient.generateGreeting(rawJob, evaluatorResult.highlights)
+        val greetingResult = deepSeekClient.generateGreeting(rawJob, evaluatorResult.highlights, jobType)
 
         val greetingText = greetingResult.fold(
             onSuccess = { it.getCleanGreeting() },
             onFailure = { err ->
                 Log.w(tag, "LLM话术生成降级: ${err.message}")
-                "您好！关注到贵团队正在招聘${title}，我在该领域有深入实战与架构经验，与岗位要求非常契合，希望能与您交流探讨！"
+                when (jobType) {
+                    JobType.FULL_TIME -> "您好，关注到贵团队正在招聘$title。我在相关方向有扎实的实战经验，也希望寻找能长期投入、共同成长的团队，想进一步了解岗位职责与团队规划。"
+                    JobType.PART_TIME -> "您好，关注到贵团队正在招聘$title。我有相关实战经验，想了解这个兼职岗位的合作周期、每周投入时间和交付方式；如果匹配，希望进一步沟通项目需求。"
+                }
             }
         )
 
@@ -113,6 +118,7 @@ class CommunicatorAgent(
 
     suspend fun handleIncomingMessage(
         session: UnreadChatSession,
+        jobType: JobType = configRepository.getJobType(),
         onSuccess: () -> Unit,
         onFailed: (String) -> Unit
     ) {
@@ -157,7 +163,12 @@ class CommunicatorAgent(
             val history = jobRepository.getRecentChatHistory(jobId, limit = 8)
             sendAgentLog("🧠 正在结合前序对话上下文推演答复...")
 
-            val llmResult = deepSeekClient.generateDialogueReply(session, history, resolvedJobId = jobId)
+            val llmResult = deepSeekClient.generateDialogueReply(
+                session,
+                history,
+                resolvedJobId = jobId,
+                jobType = jobType
+            )
             llmResult.fold(
                 onSuccess = { resp ->
                     finalDecision = resp.decision

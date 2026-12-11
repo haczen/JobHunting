@@ -46,6 +46,9 @@ class AppSettings(context: Context) {
     fun setMatchThreshold(value: Int) =
         prefs.edit().putInt(KEY_MATCH_THRESHOLD, value.coerceIn(0, 100)).apply()
 
+    fun getJobType(): JobType = JobType.fromStorage(prefs.getString(KEY_JOB_TYPE, JobType.FULL_TIME.storageValue))
+    fun setJobType(jobType: JobType) = prefs.edit().putString(KEY_JOB_TYPE, jobType.storageValue).apply()
+
     fun isPaused(): Boolean = prefs.getBoolean(KEY_IS_PAUSED, false)
     fun setPaused(paused: Boolean) = prefs.edit().putBoolean(KEY_IS_PAUSED, paused).apply()
 
@@ -57,6 +60,7 @@ class AppSettings(context: Context) {
         private const val KEY_FILTER_OUTSOURCING = "filter_outsourcing"
         private const val KEY_IS_PAUSED = "isPause"
         private const val KEY_MATCH_THRESHOLD = "match_threshold"
+        private const val KEY_JOB_TYPE = "job_type"
 
         @Volatile
         private var instance: AppSettings? = null

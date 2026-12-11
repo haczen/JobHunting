@@ -19,6 +19,7 @@ import com.lulu.agent.agent.scout.ScoutAgent
 import com.lulu.agent.agent.supervisor.SupervisorAgent
 import com.lulu.agent.data.repository.ConfigRepository
 import com.lulu.agent.data.repository.JobRepository
+import com.lulu.agent.data.pref.JobType
 import com.lulu.agent.dispatcher.contract.DispatcherBroadcasts
 import com.lulu.agent.dispatcher.fsm.EngineState
 import com.lulu.agent.dispatcher.fsm.StateMachine
@@ -60,6 +61,9 @@ class TaskDispatcher(
 
     @Volatile
     private var currentScene: PageScene = PageScene.UNKNOWN
+
+    @Volatile
+    private var activeJobType: JobType = configRepository.getJobType()
 
     // 抽取到类级别声明（解决不能作为本地类的语法报错）
     private sealed class InspectOutcome {
@@ -116,13 +120,17 @@ class TaskDispatcher(
         context.registerReceiver(controlReceiver, SupervisorControlReceiver.createIntentFilter(), exportFlag)
     }
 
-    fun start(warmUpDelayMs: Long = 4000L) {
+    fun start(
+        warmUpDelayMs: Long = 4000L,
+        jobType: JobType = configRepository.getJobType()
+    ) {
         if (stateMachine.getCurrentState().isOperating()) {
             Log.w(tag, "调度器已经在运行中")
             return
         }
 
         Log.i(tag, "🚀 启动 TaskDispatcher 双循环调度工作流...")
+        activeJobType = jobType
         dispatcherScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         supervisorAgent.start()
@@ -252,6 +260,7 @@ class TaskDispatcher(
 
                     communicatorAgent.handleIncomingMessage(
                         session = outcome.session,
+                        jobType = activeJobType,
                         onSuccess = { dialogueDeferred.complete(true) },
                         onFailed = { dialogueDeferred.complete(false) }
                     )
@@ -334,7 +343,7 @@ class TaskDispatcher(
             // 阶段二：大模型评估
             safeTransitionTo(EngineState.THINKING, "模型评估契合度")
             broadcastStepLog("🧠 模型正在推演【${job.companyName} - ${job.title}】...")
-            val evalResult = evaluatorAgent.evaluate(job)
+            val evalResult = evaluatorAgent.evaluate(job, activeJobType)
 
             humanDelay(1000L, 200L)
 
@@ -346,6 +355,7 @@ class TaskDispatcher(
                 communicatorAgent.executeGreeting(
                     rawJob = job,
                     evaluatorResult = evalResult,
+                    jobType = activeJobType,
                     onSuccess = { greetDeferred.complete(true) },
                     onFailed = { greetDeferred.complete(false) }
                 )

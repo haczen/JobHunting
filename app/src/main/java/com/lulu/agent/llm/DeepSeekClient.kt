@@ -5,6 +5,7 @@ import com.lulu.agent.accessibility.model.ScrapedRawJob
 import com.lulu.agent.accessibility.model.UnreadChatSession
 import com.lulu.agent.data.local.entity.ChatMessageEntity
 import com.lulu.agent.data.local.entity.LLMAuditLogEntity
+import com.lulu.agent.data.pref.JobType
 import com.lulu.agent.data.repository.ConfigRepository
 import com.lulu.agent.data.repository.JobRepository
 import com.lulu.agent.llm.api.OpenAiCompatibleTransport
@@ -80,11 +81,14 @@ class DeepSeekClient(
     /**
      * 评估岗位契合度（包含缓存拦截、预算校验、3次重试与审计日志）
      */
-    suspend fun evaluateJob(rawJob: ScrapedRawJob): Result<JDEvalResponse> {
+    suspend fun evaluateJob(
+        rawJob: ScrapedRawJob,
+        jobType: JobType = configRepository.getJobType()
+    ): Result<JDEvalResponse> {
         val config = try { configRepository.getLlmConfig().validated() } catch (e: IllegalArgumentException) {
             return Result.failure(e)
         }
-        val scope = cacheScope(config)
+        val scope = "${cacheScope(config)}:${jobType.storageValue}"
         val jdText = rawJob.jobDescription
 
         // 1. 指纹缓存前置拦截 (0 Token 消耗)
@@ -102,7 +106,11 @@ class DeepSeekClient(
         }
 
         // 3. 构建请求体（强制非流式与 JSON 输出）
-        val request = promptManager.buildEvaluationRequest(rawJob, model = config.model).copy(stream = false)
+        val request = promptManager.buildEvaluationRequest(
+            rawJob,
+            model = config.model,
+            jobType = jobType
+        ).copy(stream = false)
         val startTime = System.currentTimeMillis()
 
         // 4. 执行网络调用
@@ -161,7 +169,8 @@ class DeepSeekClient(
      */
     suspend fun generateGreeting(
         rawJob: ScrapedRawJob,
-        highlights: List<String>
+        highlights: List<String>,
+        jobType: JobType = configRepository.getJobType()
     ): Result<ChatGenerationResponse> {
         val config = try { configRepository.getLlmConfig().validated() } catch (e: IllegalArgumentException) {
             return Result.failure(e)
@@ -170,7 +179,12 @@ class DeepSeekClient(
             return Result.failure(IllegalStateException("今日大模型预算超标，已终止话术生成"))
         }
 
-        val request = promptManager.buildGreetingRequest(rawJob, highlights, model = config.model).copy(stream = false)
+        val request = promptManager.buildGreetingRequest(
+            rawJob,
+            highlights,
+            model = config.model,
+            jobType = jobType
+        ).copy(stream = false)
         val startTime = System.currentTimeMillis()
 
         val networkResult = apiResult {
@@ -227,7 +241,8 @@ class DeepSeekClient(
     suspend fun generateDialogueReply(
         session: UnreadChatSession,
         chatHistory: List<ChatMessageEntity>,
-        resolvedJobId: String = session.resolveJobId()
+        resolvedJobId: String = session.resolveJobId(),
+        jobType: JobType = configRepository.getJobType()
     ): Result<DialogueReplyResponse> {
         val config = try { configRepository.getLlmConfig().validated() } catch (e: IllegalArgumentException) {
             return Result.failure(e)
@@ -236,7 +251,12 @@ class DeepSeekClient(
             return Result.failure(IllegalStateException("今日大模型预算超标，已暂停消息自动回复"))
         }
 
-        val request = promptManager.buildDialogueRequest(session, chatHistory, model = config.model).copy(stream = false)
+        val request = promptManager.buildDialogueRequest(
+            session,
+            chatHistory,
+            model = config.model,
+            jobType = jobType
+        ).copy(stream = false)
         val startTime = System.currentTimeMillis()
 
         val networkResult = apiResult {

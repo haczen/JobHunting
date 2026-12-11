@@ -1,5 +1,7 @@
 package com.lulu.agent.llm.prompt
 
+import com.lulu.agent.data.pref.JobType
+
 /**
  * 个性化破冰开场白提示词工程
  */
@@ -26,7 +28,8 @@ object IcebreakGreetingPrompt {
         jobTitle: String,
         companyName: String,
         jobDescription: String,
-        highlights: List<String>
+        highlights: List<String>,
+        jobType: JobType = JobType.FULL_TIME
     ): String {
         val highlightsText = if (highlights.isNotEmpty()) {
             highlights.joinToString(separator = "；", prefix = "（", postfix = "）")
@@ -43,6 +46,10 @@ $jobDescription
 ------------------------
 【求职者背景亮点】$highlightsText：
 $candidateResume
+
+------------------------
+【本次求职模式】：${jobType.displayName}
+${jobType.promptGuidance}
 
 ------------------------
 请依据上述信息，撰写 50~90 字的针对性高回复率打招呼语，以 JSON 格式输出。"""

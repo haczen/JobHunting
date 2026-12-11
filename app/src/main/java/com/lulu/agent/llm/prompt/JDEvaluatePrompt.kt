@@ -1,5 +1,7 @@
 package com.lulu.agent.llm.prompt
 
+import com.lulu.agent.data.pref.JobType
+
 /**
  * 岗位契合度深度评估提示词工程
  */
@@ -31,7 +33,8 @@ JSON Schema 必须精确遵循如下格式：
         jobTitle: String,
         companyName: String,
         salaryText: String,
-        jobDescription: String
+        jobDescription: String,
+        jobType: JobType = JobType.FULL_TIME
     ): String {
         return """【求职者简历背景】：
 $candidateResume
@@ -43,6 +46,10 @@ $candidateResume
 - 薪资区间: $salaryText
 - 岗位职责与要求(JD):
 $jobDescription
+
+------------------------
+【本次求职模式】：${jobType.displayName}
+${jobType.promptGuidance}
 
 ------------------------
 请基于上述背景进行深度推演与评分，并直接返回符合规范的 JSON 结果。"""

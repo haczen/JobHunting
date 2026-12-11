@@ -1,77 +1,103 @@
-﻿package com.lulu.agent.ui
+package com.lulu.agent.ui
 
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.RelativeLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.children
 import androidx.lifecycle.lifecycleScope
 import com.lulu.agent.LuluApp
+import com.lulu.agent.R
 import com.lulu.agent.accessibility.BossAccessibilityService
+import com.lulu.agent.data.pref.JobType
 import com.lulu.agent.dispatcher.contract.DispatcherBroadcasts
 import com.lulu.agent.dispatcher.fsm.EngineState
 import com.lulu.agent.floating.FloatingHUDService
 import com.lulu.agent.ui.dashboard.HistoryRecordActivity
-import com.lulu.agent.ui.settings.ApiKeyConfigActivity
-import com.lulu.agent.ui.settings.ResumeEditorActivity
 import com.lulu.agent.ui.knowledge.KnowledgeBaseActivity
 import com.lulu.agent.ui.resume.ResumeTailorActivity
+import com.lulu.agent.ui.settings.ApiKeyConfigActivity
+import com.lulu.agent.ui.settings.ResumeEditorActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 
-/**
- * 职猎 (Lulu) - 主控制台 (极简纯净 · 治愈温润风)
- */
 class MainActivity : AppCompatActivity() {
 
     private val bossPackage = "com.hpbr.bosszhipin"
 
-    // UI 引用
     private lateinit var accessibilityBtn: TextView
     private lateinit var overlayBtn: TextView
     private lateinit var statusTextTv: TextView
     private lateinit var percentageTv: TextView
+    private lateinit var quotaProgressView: QuotaProgressView
+    private lateinit var quotaDetailTv: TextView
     private lateinit var mainActionButton: TextView
+    private lateinit var jobTypeSummaryTv: TextView
+    private lateinit var fullTimeOption: TextView
+    private lateinit var partTimeOption: TextView
+    private lateinit var jobTypeSelector: LinearLayout
 
-    // 数据看板四个计数器 (全面升级为双循环 4 大核心战报)
-    private lateinit var chatCountTv: TextView       // 今日主动沟通
-    private lateinit var replyCountTv: TextView      // 智能答复条数
-    private lateinit var deliveryCountTv: TextView   // 今日成功投递
-    private lateinit var brokenCountTv: TextView     // 熔断拦截岗位
+    private lateinit var chatCountTv: TextView
+    private lateinit var replyCountTv: TextView
+    private lateinit var deliveryCountTv: TextView
+    private lateinit var brokenCountTv: TextView
 
-    // 纯净视觉色盘
-    private val colorBg = Color.parseColor("#F5F7FA")
-    private val colorCard = Color.WHITE
-    private val colorCardStroke = Color.parseColor("#F0F2F5")
-    private val colorPrimary = Color.parseColor("#4F46E5")
-    private val colorPrimarySoft = Color.parseColor("#EEF2FF")
-    private val colorTextMain = Color.parseColor("#0F172A")
-    private val colorTextSub = Color.parseColor("#94A3B8")
-    private val colorSuccess = Color.parseColor("#2BA471")
-    private val colorSuccessSoft = Color.parseColor("#EBF6F1")
+    private val colorBackground = Color.parseColor("#F3F6FC")
+    private val colorSurface = Color.WHITE
+    private val colorSurfaceSoft = Color.parseColor("#FBFCFF")
+    private val colorStroke = Color.parseColor("#E9EDF5")
+    private val colorPrimary = Color.parseColor("#0A84FF")
+    private val colorPrimaryDark = Color.parseColor("#075CC7")
+    private val colorPrimarySoft = Color.parseColor("#EAF3FF")
+    private val colorTextMain = Color.parseColor("#111827")
+    private val colorTextSub = Color.parseColor("#64748B")
+    private val colorTextMuted = Color.parseColor("#94A3B8")
+    private val colorSuccess = Color.parseColor("#34C759")
+    private val colorSuccessSoft = Color.parseColor("#ECFAF0")
+    private val colorWarning = Color.parseColor("#FF9F0A")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
+        window.statusBarColor = colorBackground
+        window.navigationBarColor = colorSurface
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         setContentView(buildContentView())
         registerStatusReceiver()
     }
@@ -88,52 +114,48 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildContentView(): View {
         val root = RelativeLayout(this).apply {
-            setBackgroundColor(colorBg)
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            setBackgroundColor(colorBackground)
+            layoutParams = ViewGroup.LayoutParams(-1, -1)
         }
-
+        root.addView(GlassAmbientView(this), RelativeLayout.LayoutParams(-1, -1))
         val topBar = createTopBar().apply { id = View.generateViewId() }
-        val topBarParams = RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.MATCH_PARENT,
-            RelativeLayout.LayoutParams.WRAP_CONTENT
-        ).apply { addRule(RelativeLayout.ALIGN_PARENT_TOP) }
-        root.addView(topBar, topBarParams)
-
-        val bottomNav = createBottomNav().apply { id = View.generateViewId() }
-        val bottomNavParams = RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.MATCH_PARENT,
-            dp2px(60)
-        ).apply { addRule(RelativeLayout.ALIGN_PARENT_BOTTOM) }
-        root.addView(bottomNav, bottomNavParams)
-
+        root.addView(topBar, RelativeLayout.LayoutParams(-1, -2).apply {
+            addRule(RelativeLayout.ALIGN_PARENT_TOP)
+        })
         val scrollView = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            isFocusableInTouchMode = true
         }
-        val scrollParams = RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.MATCH_PARENT,
-            RelativeLayout.LayoutParams.MATCH_PARENT
-        ).apply {
-            addRule(RelativeLayout.BELOW, topBar.id)
-            addRule(RelativeLayout.ABOVE, bottomNav.id)
-        }
-
-        val contentLayout = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = dp2px(18)
-            setPadding(pad, dp2px(6), pad, dp2px(24))
+            setPadding(dp2px(18), dp2px(8), dp2px(18), dp2px(28))
         }
-
-        contentLayout.addView(createPreparednessCard())
-        contentLayout.addView(createRunningStatusCard())
-        contentLayout.addView(createDataDashboardCard())
-
-        scrollView.addView(contentLayout)
-        root.addView(scrollView, scrollParams)
-
+        content.addView(createHeroCard())
+        content.addView(createPreparednessCard())
+        content.addView(createRunningCard())
+        content.addView(createDataDashboardCard())
+        scrollView.addView(content)
+        root.addView(scrollView, RelativeLayout.LayoutParams(-1, -1).apply {
+            addRule(RelativeLayout.BELOW, topBar.id)
+            addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
+        })
+        root.post {
+            scrollView.scrollTo(0, 0)
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                content.children.forEachIndexed { index, card ->
+                    card.alpha = 0f
+                    card.translationY = dp2px(9).toFloat()
+                    card.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setStartDelay(index * 45L)
+                        .setDuration(300L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .start()
+                }
+            }
+        }
         return root
     }
 
@@ -141,763 +163,1148 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp2px(20), dp2px(42), dp2px(20), dp2px(12))
-
-            val titleCol = LinearLayout(this@MainActivity).apply {
+            setPadding(dp2px(20), dp2px(18), dp2px(20), dp2px(8))
+            val menuButton = FrameLayout(this@MainActivity).apply {
+                background = glassDrawable(16)
+                elevation = dp2px(5).toFloat()
+                contentDescription = "打开导航菜单"
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(dp2px(46), dp2px(46))
+                addView(
+                    HamburgerIconView(this@MainActivity),
+                    FrameLayout.LayoutParams(dp2px(22), dp2px(18), Gravity.CENTER)
+                )
+                setOnClickListener { showNavigationMenu(this) }
+                addFloatingTouchFeedback()
+            }
+            val titleColumn = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginEnd = dp2px(13)
+                }
             }
-
-            val title = TextView(this@MainActivity).apply {
-                text = "职猎 · 求职 Agent "
-                textSize = 21f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(colorTextMain)
-                includeFontPadding = false
+            val wordmarkRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
+            wordmarkRow.addView(object : TextView(this@MainActivity) {
+                init {
+                    text = "职猎"
+                    textSize = 39f
+                    letterSpacing = 0.025f
+                    typeface = ResourcesCompat.getFont(this@MainActivity, R.font.mashan_zheng)
+                        ?: Typeface.create("cursive", Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    setShadowLayer(dp2px(5).toFloat(), 0f, dp2px(2).toFloat(), Color.argb(46, 35, 91, 185))
+                    includeFontPadding = true
+                }
 
-            val subtitle = TextView(this@MainActivity).apply {
-                text = "深呼吸，今天也会遇到懂你的好伯乐"
+                override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+                    super.onSizeChanged(width, height, oldWidth, oldHeight)
+                    if (width > 0) {
+                        paint.shader = LinearGradient(
+                            0f,
+                            0f,
+                            width.toFloat(),
+                            height.toFloat(),
+                            intArrayOf(
+                                Color.parseColor("#315EBB"),
+                                Color.parseColor("#438AFF"),
+                                Color.parseColor("#9C69D8")
+                            ),
+                            null,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                }
+            })
+            wordmarkRow.addView(BrandSparkView(this@MainActivity), LinearLayout.LayoutParams(dp2px(18), dp2px(22)).apply {
+                marginStart = dp2px(3)
+                bottomMargin = dp2px(10)
+            })
+            titleColumn.addView(wordmarkRow)
+            titleColumn.addView(View(this@MainActivity).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(colorPrimary, Color.parseColor("#76B8FF"), Color.TRANSPARENT)
+                ).apply { cornerRadius = dp2px(2).toFloat() }
+                layoutParams = LinearLayout.LayoutParams(dp2px(68), dp2px(2)).apply {
+                    topMargin = dp2px(3)
+                }
+            })
+            titleColumn.addView(TextView(this@MainActivity).apply {
+                text = "AI 求职伙伴 · 陪你找到下一站"
                 textSize = 12f
                 setTextColor(colorTextSub)
                 includeFontPadding = false
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp2px(4) }
-            }
-
-            titleCol.addView(title)
-            titleCol.addView(subtitle)
-
-            val gearBtn = TextView(this@MainActivity).apply {
-                text = "⚙️"
-                textSize = 18f
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.WHITE)
-                    setStroke(dp2px(1), colorCardStroke)
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                    topMargin = dp2px(7)
                 }
-                val sz = dp2px(36)
-                layoutParams = LinearLayout.LayoutParams(sz, sz)
-                setOnClickListener { showSettingsDialog() }
-            }
-
-            addView(titleCol)
-            addView(gearBtn)
+            })
+            addView(titleColumn)
+            addView(menuButton)
         }
     }
 
-    private fun createPreparednessCard(): View {
+    private fun createHeroCard(): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = createCardDrawable()
-            setPadding(dp2px(16), dp2px(16), dp2px(16), dp2px(16))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp2px(10) }
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Color.argb(242, 255, 255, 255),
+                    Color.argb(222, 239, 247, 255),
+                    Color.argb(232, 255, 255, 255)
+                )
+            ).apply {
+                cornerRadius = dp2px(26).toFloat()
+                setStroke(dp2px(1), Color.argb(232, 255, 255, 255))
+            }
+            elevation = dp2px(12).toFloat()
+            setPadding(dp2px(20), dp2px(20), dp2px(20), dp2px(20))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp2px(14)
+            }
         }
-
-        val headerTv = TextView(this).apply {
-            text = "启动前准备"
-            textSize = 13f
+        card.addView(TextView(this).apply {
+            text = "为下一站，认真准备"
+            textSize = 11f
+            letterSpacing = 0.07f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(colorTextSub)
+            setTextColor(colorPrimary)
+            includeFontPadding = false
+        })
+        card.addView(TextView(this).apply {
+            text = "让每次沟通，\n都更接近理想工作"
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(colorTextMain)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(10)
+            }
+        })
+
+        val bottomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(18)
+            }
+        }
+        val statePill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedDrawable(Color.argb(176, 255, 255, 255), 16, Color.argb(218, 255, 255, 255))
+            setPadding(dp2px(10), dp2px(7), dp2px(12), dp2px(7))
+        }
+        val dot = View(this).apply {
+            background = roundedDrawable(colorSuccess, 10)
+            layoutParams = LinearLayout.LayoutParams(dp2px(7), dp2px(7)).apply {
+                marginEnd = dp2px(7)
+            }
+        }
+        statusTextTv = TextView(this).apply {
+            text = "待命就绪"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(colorTextMain)
             includeFontPadding = false
         }
-        card.addView(headerTv)
-
-        val (row1, btn1) = createPermRow(
-            icon = "",
-            title = "无障碍权限",
-            desc = "用于在 Boss 列表巡检与模拟手势",
-            onAction = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        )
-        accessibilityBtn = btn1
-
-        val divider = View(this).apply {
-            setBackgroundColor(colorCardStroke)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp2px(1)
-            ).apply {
-                topMargin = dp2px(10)
-                bottomMargin = dp2px(10)
+        statePill.addView(dot)
+        statePill.addView(statusTextTv)
+        val quota = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        quota.addView(TextView(this).apply {
+            text = "今日配额"
+            textSize = 11f
+            setTextColor(colorTextSub)
+            gravity = Gravity.END
+            includeFontPadding = false
+        })
+        percentageTv = TextView(this).apply {
+            text = "0%"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(colorPrimaryDark)
+            gravity = Gravity.END
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                topMargin = dp2px(3)
             }
         }
-
-        val (row2, btn2) = createPermRow(
-            icon = "💭",
-            title = "悬浮窗权限",
-            desc = "悬浮窗深度驾驶舱与运行状态看板",
-            onAction = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:$packageName")
-                        )
-                    )
-                }
+        quota.addView(percentageTv)
+        bottomRow.addView(statePill)
+        bottomRow.addView(quota)
+        card.addView(bottomRow)
+        quotaProgressView = QuotaProgressView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp2px(10)).apply {
+                topMargin = dp2px(13)
             }
-        )
-        overlayBtn = btn2
-
-        card.addView(row1)
-        card.addView(divider)
-        card.addView(row2)
-
+        }
+        card.addView(quotaProgressView)
+        quotaDetailTv = TextView(this).apply {
+            text = "正在读取今日沟通进度"
+            textSize = 11f
+            setTextColor(colorTextSub)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(8)
+            }
+        }
+        card.addView(quotaDetailTv)
         return card
     }
 
-    private fun createPermRow(
-        icon: String,
+    private fun createPreparednessCard(): View {
+        val card = createCardContainer()
+        addSectionHeader(card, "开始前准备", "选好目标，让每次开场都更合适")
+        card.addView(TextView(this).apply {
+            text = "沟通话术模式"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(colorTextMain)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(18)
+            }
+        })
+
+        jobTypeSelector = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = glassDrawable(15)
+            setPadding(dp2px(4), dp2px(4), dp2px(4), dp2px(4))
+            layoutParams = LinearLayout.LayoutParams(-1, dp2px(58)).apply {
+                topMargin = dp2px(9)
+            }
+        }
+        fullTimeOption = createJobTypeOption(JobType.FULL_TIME)
+        partTimeOption = createJobTypeOption(JobType.PART_TIME)
+        jobTypeSelector.addView(fullTimeOption)
+        jobTypeSelector.addView(partTimeOption)
+        card.addView(jobTypeSelector)
+        jobTypeSummaryTv = TextView(this).apply {
+            textSize = 12f
+            setTextColor(colorTextSub)
+            includeFontPadding = false
+            setPadding(dp2px(2), 0, dp2px(2), 0)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(9)
+                bottomMargin = dp2px(17)
+            }
+        }
+        card.addView(jobTypeSummaryTv)
+        card.addView(createDivider())
+
+        val (accessibilityRow, accessibilityAction) = createPermissionRow(
+            badge = "A",
+            title = "无障碍权限",
+            description = "浏览岗位，辅助沟通",
+            onAction = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        )
+        accessibilityBtn = accessibilityAction
+        card.addView(accessibilityRow)
+        card.addView(createDivider())
+        val (overlayRow, overlayAction) = createPermissionRow(
+            badge = "F",
+            title = "悬浮窗权限",
+            description = "随时查看和控制运行",
+            onAction = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                }
+            }
+        )
+        overlayBtn = overlayAction
+        card.addView(overlayRow)
+        return card
+    }
+
+    private fun createJobTypeOption(jobType: JobType): TextView {
+        return TextView(this).apply {
+            text = jobType.displayName
+            textSize = 15f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
+            setOnClickListener { selectJobType(jobType) }
+            addFloatingTouchFeedback()
+        }
+    }
+
+    private fun createPermissionRow(
+        badge: String,
         title: String,
-        desc: String,
+        description: String,
         onAction: () -> Unit
     ): Pair<View, TextView> {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp2px(10) }
+            setPadding(0, dp2px(13), 0, dp2px(13))
         }
-
-        val iconTv = TextView(this).apply {
-            text = icon
-            textSize = 16f
+        val badgeView = TextView(this).apply {
+            text = badge
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            includeFontPadding = false
-            layoutParams = LinearLayout.LayoutParams(dp2px(26), dp2px(26))
+            setTextColor(colorPrimary)
+            background = roundedDrawable(colorPrimarySoft, 13)
+            layoutParams = LinearLayout.LayoutParams(dp2px(36), dp2px(36))
         }
-
-        val textCol = LinearLayout(this).apply {
+        val textColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp2px(8)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                marginStart = dp2px(12)
                 marginEnd = dp2px(8)
             }
         }
-
-        val titleTv = TextView(this).apply {
+        textColumn.addView(TextView(this@MainActivity).apply {
             text = title
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTextMain)
             includeFontPadding = false
-        }
-
-        val descTv = TextView(this).apply {
-            text = desc
+        })
+        textColumn.addView(TextView(this@MainActivity).apply {
+            text = description
             textSize = 11f
             setTextColor(colorTextSub)
             includeFontPadding = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp2px(2) }
-        }
-
-        textCol.addView(titleTv)
-        textCol.addView(descTv)
-
-        val actionBtn = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(4)
+            }
+        })
+        val action = TextView(this).apply {
             text = "去开启"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(colorPrimary)
             gravity = Gravity.CENTER
-            includeFontPadding = false
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp2px(20).toFloat()
-                setColor(colorPrimarySoft)
-            }
-            setPadding(dp2px(14), dp2px(6), dp2px(14), dp2px(6))
+            setTextColor(colorPrimary)
+            background = roundedDrawable(colorPrimarySoft, 17)
+            minHeight = dp2px(44)
+            setPadding(dp2px(12), 0, dp2px(12), 0)
             setOnClickListener { onAction() }
+            addFloatingTouchFeedback()
         }
-
-        row.addView(iconTv)
-        row.addView(textCol)
-        row.addView(actionBtn)
-
-        return Pair(row, actionBtn)
+        row.addView(badgeView)
+        row.addView(textColumn)
+        row.addView(action)
+        return row to action
     }
 
-    private fun createRunningStatusCard(): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = createCardDrawable()
-            setPadding(dp2px(20), dp2px(20), dp2px(20), dp2px(20))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp2px(14) }
-        }
-
-        val topRow = LinearLayout(this).apply {
+    private fun createRunningCard(): View {
+        val card = createCardContainer()
+        val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-
-        val statusPill = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp2px(100).toFloat()
-                setColor(colorPrimarySoft)
-            }
-            setPadding(dp2px(10), dp2px(4), dp2px(12), dp2px(4))
-        }
-
-        val dot = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(colorPrimary)
-            }
-            layoutParams = LinearLayout.LayoutParams(dp2px(6), dp2px(6)).apply {
-                marginEnd = dp2px(6)
-            }
-        }
-
-        statusTextTv = TextView(this).apply {
-            text = "职猎待命 (就绪)"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(colorPrimary)
-            includeFontPadding = false
-        }
-        statusPill.addView(dot)
-        statusPill.addView(statusTextTv)
-
-        val progressInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                weight = 1f
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            }
-        }
-
-        val progressLabel = TextView(this).apply {
-            text = "今日配额 "
-            textSize = 12f
-            setTextColor(colorTextSub)
-            includeFontPadding = false
-        }
-
-        percentageTv = TextView(this).apply {
-            text = "0%"
-            textSize = 12f
+        titleRow.addView(TextView(this).apply {
+            text = "自动驾驶"
+            textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTextMain)
             includeFontPadding = false
-        }
-
-        val progressContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(progressLabel)
-            addView(percentageTv)
-        }
-
-        topRow.addView(statusPill)
-        topRow.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, 0, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        topRow.addView(progressContainer)
-        card.addView(topRow)
-
-        mainActionButton = TextView(this).apply {
-            text = "🚀 启动职猎 · 开始工作"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp2px(14).toFloat()
-                setColor(colorPrimary)
-            }
-            val bp = dp2px(15)
-            setPadding(bp, bp, bp, bp)
-            setOnClickListener { handleMainActionClick() }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp2px(18) }
-        }
-
-        card.addView(mainActionButton)
-        return card
-    }
-
-    /**
-     * 四列核心数据看板 (升级为双循环战报)
-     */
-    private fun createDataDashboardCard(): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = createCardDrawable()
-            setPadding(dp2px(16), dp2px(18), dp2px(16), dp2px(18))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp2px(14) }
-        }
-
-        val headerTv = TextView(this).apply {
-            text = "求职战报小结"
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
+        titleRow.addView(TextView(this).apply {
+            text = "准备开始"
+            textSize = 12f
             setTextColor(colorTextSub)
             includeFontPadding = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp2px(14) }
+        })
+        card.addView(titleRow)
+        mainActionButton = TextView(this).apply {
+            text = "开始自动求职"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = primaryActionDrawable()
+            elevation = dp2px(3).toFloat()
+            minHeight = dp2px(54)
+            setOnClickListener { handleMainActionClick() }
+            addFloatingTouchFeedback()
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(18)
+            }
         }
-        card.addView(headerTv)
-
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        // 🌟 核心指标改造：今日沟通、智能答复、今日投递、熔断拦截
-        val (c1, tv1) = createDataColumn("今日沟通", "0")
-        val (c2, tv2) = createDataColumn("智能答复", "0")
-        val (c3, tv3) = createDataColumn("今日投递", "0")
-        val (c4, tv4) = createDataColumn("熔断拦截", "0")
-
-        chatCountTv = tv1
-        replyCountTv = tv2
-        deliveryCountTv = tv3
-        brokenCountTv = tv4
-
-        row.addView(c1)
-        row.addView(c2)
-        row.addView(c3)
-        row.addView(c4)
-
-        card.addView(row)
+        card.addView(mainActionButton)
+        card.addView(TextView(this).apply {
+            text = "启动后会先处理未读消息，再巡检推荐岗位"
+            textSize = 11f
+            setTextColor(colorTextMuted)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(10)
+            }
+        })
         return card
     }
 
-    private fun createDataColumn(
-        label: String,
-        initialValue: String
-    ): Pair<View, TextView> {
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    private fun createDataDashboardCard(): View {
+        val card = createCardContainer()
+        addSectionHeader(card, "今日进展", "持续记录每一次有效沟通")
+        val firstRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(16)
+            }
         }
+        val secondRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(10)
+            }
+        }
+        val (chatTile, chatValue) = createDataTile("今日沟通", "0")
+        val (replyTile, replyValue) = createDataTile("智能答复", "0")
+        val (deliveryTile, deliveryValue) = createDataTile("成功投递", "0")
+        val (brokenTile, brokenValue) = createDataTile("安全拦截", "0")
+        chatCountTv = chatValue
+        replyCountTv = replyValue
+        deliveryCountTv = deliveryValue
+        brokenCountTv = brokenValue
+        firstRow.addView(chatTile)
+        firstRow.addView(replyTile)
+        secondRow.addView(deliveryTile)
+        secondRow.addView(brokenTile)
+        card.addView(firstRow)
+        card.addView(secondRow)
+        return card
+    }
 
-        val countTv = TextView(this).apply {
-            text = initialValue
-            textSize = 21f
+    private fun createDataTile(label: String, value: String): Pair<View, TextView> {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp2px(14), dp2px(13), dp2px(14), dp2px(13))
+            background = glassDrawable(17)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                marginEnd = dp2px(5)
+            }
+        }
+        val valueTv = TextView(this).apply {
+            text = value
+            textSize = 23f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTextMain)
-            gravity = Gravity.CENTER
             includeFontPadding = false
         }
-
-        val labelTv = TextView(this).apply {
+        tile.addView(valueTv)
+        tile.addView(TextView(this).apply {
             text = label
             textSize = 11f
             setTextColor(colorTextSub)
-            gravity = Gravity.CENTER
             includeFontPadding = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp2px(4)
-                gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(5)
             }
-        }
-
-        col.addView(countTv)
-        col.addView(labelTv)
-
-        return Pair(col, countTv)
+        })
+        return tile to valueTv
     }
 
-    private fun createBottomNav(): View {
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                setStroke(dp2px(1), colorCardStroke)
-            }
-        }
-
-        val tabHome = createNavItem("首页", isSelected = true) {}
-        val tabRecords = createNavItem("投递记录", isSelected = false) {
-            startActivity(Intent(this, HistoryRecordActivity::class.java))
-        }
-        val tabMine = createNavItem("我的设置", isSelected = false) {
-            showSettingsDialog()
-        }
-
-        nav.addView(tabHome)
-        nav.addView(tabRecords)
-        nav.addView(tabMine)
-
-        return nav
-    }
-
-    private fun createNavItem(
-        label: String,
-        isSelected: Boolean,
-        onClick: () -> Unit
-    ): View {
+    private fun createCardContainer(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            setOnClickListener { onClick() }
-
-            val labelTv = TextView(this@MainActivity).apply {
-                text = label
-                textSize = 13f
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                typeface = if (isSelected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (isSelected) colorPrimary else colorTextSub)
+            background = glassDrawable(22)
+            elevation = dp2px(7).toFloat()
+            setPadding(dp2px(16), dp2px(17), dp2px(16), dp2px(17))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp2px(14)
             }
+        }
+    }
 
-            addView(labelTv)
+    private fun addSectionHeader(container: LinearLayout, title: String, subtitle: String) {
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(TextView(this).apply {
+            text = title
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(colorTextMain)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        container.addView(titleRow)
+        container.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 11f
+            setTextColor(colorTextSub)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(5)
+            }
+        })
+    }
+
+    private fun createDivider(): View {
+        return View(this).apply {
+            setBackgroundColor(colorStroke)
+            layoutParams = LinearLayout.LayoutParams(-1, dp2px(1)).apply {
+                topMargin = dp2px(2)
+            }
         }
     }
 
     private fun refreshAllStatus() {
-        val isAccessibilityOk = BossAccessibilityService.isConnected()
-        updateButtonStatus(accessibilityBtn, isAccessibilityOk)
-
-        val isOverlayOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
-        updateButtonStatus(overlayBtn, isOverlayOk)
-
         val app = application as LuluApp
-        val state = app.stateMachine.getCurrentState()
-        updateEngineStateUi(state)
-
+        updateButtonStatus(accessibilityBtn, BossAccessibilityService.isConnected())
+        val overlayReady = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+        updateButtonStatus(overlayBtn, overlayReady)
+        updateModeUi(app.configRepository.getJobType())
+        updateEngineStateUi(app.stateMachine.getCurrentState())
         loadDashboardData(app)
     }
 
-    private fun updateButtonStatus(btn: TextView, isGranted: Boolean) {
-        if (isGranted) {
-            btn.text = "已就绪 ✨"
-            btn.setTextColor(colorSuccess)
-            btn.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp2px(20).toFloat()
-                setColor(colorSuccessSoft)
-            }
-            btn.isEnabled = false
-        } else {
-            btn.text = "去开启"
-            btn.setTextColor(colorPrimary)
-            btn.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp2px(20).toFloat()
-                setColor(colorPrimarySoft)
-            }
-            btn.isEnabled = true
+    private fun selectJobType(jobType: JobType) {
+        val app = application as LuluApp
+        val state = app.stateMachine.getCurrentState()
+        if (state.isOperating() || state == EngineState.PAUSED) {
+            Toast.makeText(this, "请先暂停或结束当前任务，再切换话术模式", Toast.LENGTH_SHORT).show()
+            return
         }
+        app.configRepository.setJobType(jobType)
+        updateModeUi(jobType)
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            jobTypeSummaryTv.animate().cancel()
+            jobTypeSummaryTv.alpha = 0.4f
+            jobTypeSummaryTv.translationY = dp2px(3).toFloat()
+            jobTypeSummaryTv.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(220L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+    }
+
+    private fun updateModeUi(jobType: JobType) {
+        if (!::jobTypeSummaryTv.isInitialized) return
+        fullTimeOption.background = if (jobType == JobType.FULL_TIME) {
+            roundedDrawable(colorPrimarySoft, 12)
+        } else {
+            roundedDrawable(Color.TRANSPARENT, 12)
+        }
+        partTimeOption.background = if (jobType == JobType.PART_TIME) {
+            roundedDrawable(colorPrimarySoft, 12)
+        } else {
+            roundedDrawable(Color.TRANSPARENT, 12)
+        }
+        fullTimeOption.setTextColor(if (jobType == JobType.FULL_TIME) colorPrimary else colorTextSub)
+        partTimeOption.setTextColor(if (jobType == JobType.PART_TIME) colorPrimary else colorTextSub)
+        fullTimeOption.isSelected = jobType == JobType.FULL_TIME
+        partTimeOption.isSelected = jobType == JobType.PART_TIME
+        jobTypeSummaryTv.text = when (jobType) {
+            JobType.FULL_TIME -> "长期发展 · 重点聊岗位契合、薪资福利与到岗安排"
+            JobType.PART_TIME -> "灵活合作 · 重点聊可用时间、项目交付与报酬结算"
+        }
+    }
+
+    private fun updateButtonStatus(button: TextView, ready: Boolean) {
+        button.text = if (ready) "已就绪" else "去开启"
+        button.setTextColor(if (ready) colorSuccess else colorPrimary)
+        button.background = roundedDrawable(if (ready) colorSuccessSoft else colorPrimarySoft, 17)
+        button.isEnabled = !ready
     }
 
     private fun updateEngineStateUi(state: EngineState) {
-        if (state == EngineState.IDLE) {
-            statusTextTv.text = "职猎待命 (随时出发)"
+        statusTextTv.text = when {
+            state == EngineState.IDLE -> "待命就绪"
+            state == EngineState.PAUSED -> "已暂停"
+            else -> state.title
+        }
+        val statusColor = runCatching { Color.parseColor(state.indicatorColorHex) }.getOrDefault(colorPrimary)
+        statusTextTv.setTextColor(if (state == EngineState.IDLE) colorTextMain else statusColor)
+        if (state == EngineState.PAUSED) {
+            mainActionButton.text = "继续自动求职"
+            mainActionButton.background = roundedDrawable(colorWarning, 17)
+        } else if (state.isOperating()) {
+            mainActionButton.text = "暂停自动求职"
+            mainActionButton.background = roundedDrawable(colorWarning, 17)
         } else {
-            statusTextTv.text = state.title
+            mainActionButton.text = "开始自动求职"
+            mainActionButton.background = primaryActionDrawable()
         }
-
-        try {
-            statusTextTv.setTextColor(Color.parseColor(state.indicatorColorHex))
-        } catch (e: Exception) {
-            statusTextTv.setTextColor(colorPrimary)
-        }
-
-        if (state.isOperating()) {
-            mainActionButton.text = "☕ 职猎已暂停 (暂停中)"
-            mainActionButton.background = GradientDrawable().apply {
-                cornerRadius = dp2px(14).toFloat()
-                setColor(Color.parseColor("#F57C00"))
-            }
-        } else {
-            mainActionButton.text = "🚀 启动职猎 · 开始工作"
-            mainActionButton.background = GradientDrawable().apply {
-                cornerRadius = dp2px(14).toFloat()
-                setColor(colorPrimary)
-            }
-        }
+        val canEditMode = state == EngineState.IDLE || state == EngineState.EMERGENCY_STOP
+        jobTypeSelector.isEnabled = canEditMode
+        fullTimeOption.isEnabled = canEditMode
+        partTimeOption.isEnabled = canEditMode
+        jobTypeSelector.alpha = if (canEditMode) 1f else 0.58f
     }
 
-    /**
-     * 实时统计 4 大战报指标
-     */
     private fun loadDashboardData(app: LuluApp) {
         lifecycleScope.launch {
             val (todayChat, todayReplied, todayApplied, todayBroken) = withContext(Dispatchers.IO) {
-                val db = app.database
-                val cal = Calendar.getInstance().apply {
+                val calendar = Calendar.getInstance().apply {
                     set(Calendar.HOUR_OF_DAY, 0)
                     set(Calendar.MINUTE, 0)
                     set(Calendar.SECOND, 0)
                     set(Calendar.MILLISECOND, 0)
                 }
-                val start = cal.timeInMillis
+                val start = calendar.timeInMillis
                 val end = System.currentTimeMillis()
-
-                val chats = db.jobDao().getCommunicatedCountBetween(start, end)
-                val replied = db.chatMessageDao().getRepliedCountBetween(start, end)
-                val applied = db.jobDao().getDeliveredCountBetween(start, end)
-                val broken = db.jobDao().getCircuitBrokenCountBetween(start, end)
-
-                listOf(chats, replied, applied, broken)
+                listOf(
+                    app.database.jobDao().getCommunicatedCountBetween(start, end),
+                    app.database.chatMessageDao().getRepliedCountBetween(start, end),
+                    app.database.jobDao().getDeliveredCountBetween(start, end),
+                    app.database.jobDao().getCircuitBrokenCountBetween(start, end)
+                )
             }
-
             chatCountTv.text = todayChat.toString()
             replyCountTv.text = todayReplied.toString()
             deliveryCountTv.text = todayApplied.toString()
             brokenCountTv.text = todayBroken.toString()
-
             val maxCount = app.configRepository.getMaxDailyGreetings()
-            val percent = if (maxCount > 0) minOf(100, (todayChat * 100) / maxCount) else 0
+            val progress = if (maxCount > 0) (todayChat.toFloat() / maxCount).coerceIn(0f, 1f) else 0f
+            val percent = (progress * 100).toInt()
             percentageTv.text = "$percent%"
+            quotaDetailTv.text = if (maxCount > 0) {
+                "已沟通 $todayChat / $maxCount · ${if (progress >= 1f) "今日配额已用完" else "按今日沟通数计算"}"
+            } else {
+                "已沟通 $todayChat · 今日配额未设置"
+            }
+            quotaProgressView.contentDescription = "今日配额：${quotaDetailTv.text}，$percent%"
+            quotaProgressView.setProgress(progress)
         }
     }
 
     private fun handleMainActionClick() {
         val app = application as LuluApp
         val currentState = app.stateMachine.getCurrentState()
-
         if (currentState.isOperating()) {
             app.taskDispatcher.pause()
             updateEngineStateUi(EngineState.PAUSED)
             return
         }
-
         if (currentState == EngineState.PAUSED) {
             app.taskDispatcher.resume()
             updateEngineStateUi(EngineState.CHECKING_INBOX)
             return
         }
-
         if (!BossAccessibilityService.isConnected()) {
-            Toast.makeText(this, "请先开启【无障碍权限】权限", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "请先开启无障碍权限", Toast.LENGTH_SHORT).show()
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             return
         }
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "请先开启【悬浮窗权限】权限", Toast.LENGTH_SHORT).show()
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-            )
+            Toast.makeText(this, "请先开启悬浮窗权限", Toast.LENGTH_SHORT).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             return
         }
-
         if (!app.configRepository.hasValidApiKey()) {
-            Toast.makeText(this, "请先在右上角【设置】中完成模型 API 配置", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "请先在设置中完成模型 API 配置", Toast.LENGTH_LONG).show()
             showSettingsDialog()
             return
         }
-
-        val bossIntent = packageManager.getLaunchIntentForPackage(bossPackage)?.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        }
-        if (bossIntent != null) {
+        packageManager.getLaunchIntentForPackage(bossPackage)?.let { bossIntent ->
+            bossIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
             startActivity(bossIntent)
-        } else {
+        } ?: run {
             Toast.makeText(this, "未检测到 Boss 直聘安装", Toast.LENGTH_SHORT).show()
+            return
         }
-
         FloatingHUDService.startService(this)
-        app.taskDispatcher.start(warmUpDelayMs = 4000L)
+        app.taskDispatcher.start(warmUpDelayMs = 4000L, jobType = app.configRepository.getJobType())
         updateEngineStateUi(EngineState.CHECKING_INBOX)
-
-        Toast.makeText(this, "🚀 职猎已启动，优先巡检回复消息...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "已启动${app.configRepository.getJobType().displayName}沟通模式", Toast.LENGTH_SHORT).show()
     }
 
     private fun showSettingsDialog() {
         val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(18).toFloat()
-                setColor(Color.WHITE)
-            }
-            val p = dp2px(22)
-            setPadding(p, p, p, p)
+            background = roundedDrawable(colorSurface, 26)
+            setPadding(dp2px(20), dp2px(10), dp2px(20), dp2px(24))
         }
-
-        val title = TextView(this).apply {
-            text = "⚙️ 设置中心"
-            textSize = 17f
+        container.addView(View(this).apply {
+            background = roundedDrawable(colorStroke, 4)
+            layoutParams = LinearLayout.LayoutParams(dp2px(38), dp2px(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp2px(18)
+            }
+        })
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(TextView(this@MainActivity).apply {
+            text = "个人基地"
+            textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(colorTextMain)
             includeFontPadding = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp2px(12) }
-        }
-        container.addView(title)
-
-        fun showMatchThresholdDialog() {
-            val settings = com.lulu.agent.data.pref.AppSettings.getInstance(this)
-            val padding = (12 * resources.displayMetrics.density).toInt()
-            val input = android.widget.EditText(this).apply {
-                setText(settings.getMatchThreshold().toString())
-                inputType = android.text.InputType.TYPE_CLASS_NUMBER
-                setSelectAllOnFocus(true)
-                setPadding(padding, padding, padding, padding)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        titleRow.addView(TextView(this).apply {
+            text = "完成"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(colorPrimary)
+            gravity = Gravity.CENTER
+            minWidth = dp2px(48)
+            minHeight = dp2px(44)
+            setOnClickListener { dialog.dismiss() }
+            addFloatingTouchFeedback()
+        })
+        container.addView(titleRow)
+        container.addView(TextView(this).apply {
+            text = "管理你的简历、求职资料与偏好"
+            textSize = 12f
+            setTextColor(colorTextSub)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp2px(6)
+                bottomMargin = dp2px(16)
             }
-            android.app.AlertDialog.Builder(this)
-                .setTitle("契合度阈值")
-                .setMessage("达到或超过该分数的岗位视为意向岗位，并进入打招呼流程。范围 0-100。")
-                .setView(input)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("保存") { _, _ ->
-                    val value = input.text.toString().trim().toIntOrNull()
-                    if (value == null || value !in 0..100) {
-                        Toast.makeText(this, "请输入 0-100 的整数", Toast.LENGTH_SHORT).show()
-                    } else {
-                        settings.setMatchThreshold(value)
-                        Toast.makeText(this, "已保存：${value} 分以上视为意向岗位", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                .show()
-        }
+        })
 
-        fun createSettingItem(icon: String, text: String, onClick: () -> Unit): View {
-            return LinearLayout(this).apply {
+        fun addSetting(title: String, subtitle: String, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp2px(4), dp2px(12), dp2px(4), dp2px(12))
+                background = roundedDrawable(colorSurfaceSoft, 16, colorStroke)
+                setPadding(dp2px(14), dp2px(12), dp2px(12), dp2px(12))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp2px(9)
+                }
                 setOnClickListener {
                     dialog.dismiss()
-                    onClick()
+                    action()
                 }
-
-                val iconTv = TextView(this@MainActivity).apply {
-                    this.text = icon
-                    textSize = 16f
-                    gravity = Gravity.CENTER
-                    includeFontPadding = false
-                    layoutParams = LinearLayout.LayoutParams(dp2px(24), dp2px(24))
-                }
-
-                val labelTv = TextView(this@MainActivity).apply {
-                    this.text = text
-                    textSize = 14f
-                    setTextColor(colorTextMain)
-                    includeFontPadding = false
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { marginStart = dp2px(10) }
-                }
-
-                addView(iconTv)
-                addView(labelTv)
+                addFloatingTouchFeedback()
             }
+            val textColumn = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            textColumn.addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(colorTextMain)
+                includeFontPadding = false
+            })
+            textColumn.addView(TextView(this@MainActivity).apply {
+                text = subtitle
+                textSize = 11f
+                setTextColor(colorTextSub)
+                includeFontPadding = false
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = dp2px(4)
+                }
+            })
+            row.addView(textColumn)
+            row.addView(TextView(this@MainActivity).apply {
+                text = "›"
+                textSize = 24f
+                setTextColor(colorTextMuted)
+                includeFontPadding = false
+            })
+            container.addView(row)
         }
-
-        container.addView(createSettingItem("🔑", "模型 API 配置") {
+        addSetting("模型 API 配置", "连接模型并选择协议") {
             startActivity(Intent(this, ApiKeyConfigActivity::class.java))
-        })
-        container.addView(createSettingItem("📝", "个人简历与背景设定") {
+        }
+        addSetting("个人简历与背景", "让沟通内容始终基于真实经历") {
             startActivity(Intent(this, ResumeEditorActivity::class.java))
-        })
-        container.addView(createSettingItem("🎯", "契合度阈值（${com.lulu.agent.data.pref.AppSettings.getInstance(this).getMatchThreshold()} 分以上视为意向岗位）") {
+        }
+        addSetting("契合度阈值", "当前 ${com.lulu.agent.data.pref.AppSettings.getInstance(this).getMatchThreshold()} 分") {
             showMatchThresholdDialog()
-        })
-        container.addView(createSettingItem("🔋", "忽略电池优化 (防断流)") {
+        }
+        addSetting("知识库", "管理项目、技能与求职素材") {
+            startActivity(Intent(this, KnowledgeBaseActivity::class.java))
+        }
+        addSetting("岗位定制简历", "为目标岗位生成定制版本") {
+            startActivity(Intent(this, ResumeTailorActivity::class.java))
+        }
+        addSetting("电池优化", "减少后台运行被系统暂停") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 try {
-                    startActivity(
-                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                            data = Uri.parse("package:$packageName")
-                        }
-                    )
-                } catch (e: Exception) {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    })
+                } catch (_: Exception) {
                     startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
             }
-        })
-
-        container.addView(createSettingItem("📚", "知识库（岗位素材）") {
-            startActivity(Intent(this, KnowledgeBaseActivity::class.java))
-        })
-        container.addView(createSettingItem("📝", "岗位定制简历") {
-            startActivity(Intent(this, ResumeTailorActivity::class.java))
-        })
+        }
         dialog.setContentView(container)
-        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.85).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.show()
+        dialog.window?.setLayout(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.window?.setGravity(Gravity.BOTTOM)
+        dialog.window?.attributes?.let { attributes ->
+            attributes.dimAmount = 0.25f
+            dialog.window?.attributes = attributes
+        }
+        animateSurfaceEntrance(container)
+    }
+
+    private fun showNavigationMenu(anchor: View) {
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassDrawable(20)
+            elevation = dp2px(18).toFloat()
+            setPadding(dp2px(8), dp2px(8), dp2px(8), dp2px(8))
+        }
+        val popup = PopupWindow(
+            menu,
+            dp2px(236),
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            isOutsideTouchable = true
+            elevation = dp2px(18).toFloat()
+        }
+
+        fun addMenuItem(title: String, subtitle: String, selected: Boolean = false, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundedDrawable(if (selected) colorPrimarySoft else Color.TRANSPARENT, 14)
+                setPadding(dp2px(14), dp2px(12), dp2px(14), dp2px(12))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    popup.dismiss()
+                    action()
+                }
+                addFloatingTouchFeedback()
+            }
+            row.addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (selected) colorPrimaryDark else colorTextMain)
+                includeFontPadding = false
+            })
+            row.addView(TextView(this@MainActivity).apply {
+                text = subtitle
+                textSize = 11f
+                setTextColor(colorTextSub)
+                includeFontPadding = false
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = dp2px(4)
+                }
+            })
+            menu.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        addMenuItem("首页", "岗位模式与运行状态", selected = true) {}
+        addMenuItem("记录", "查看沟通与投递进展") {
+            startActivity(Intent(this, HistoryRecordActivity::class.java))
+        }
+        addMenuItem("个人基地", "简历、知识库与求职偏好") {
+            showSettingsDialog()
+        }
+        popup.showAsDropDown(anchor, 0, dp2px(8), Gravity.END)
+        animateSurfaceEntrance(menu)
+    }
+
+    private fun showMatchThresholdDialog() {
+        val settings = com.lulu.agent.data.pref.AppSettings.getInstance(this)
+        val input = android.widget.EditText(this).apply {
+            setText(settings.getMatchThreshold().toString())
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSelectAllOnFocus(true)
+            setPadding(dp2px(12), dp2px(12), dp2px(12), dp2px(12))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("契合度阈值")
+            .setMessage("达到该分数的岗位才会进入主动沟通。范围 0-100。")
+            .setView(input)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存") { _, _ ->
+                val value = input.text.toString().trim().toIntOrNull()
+                if (value == null || value !in 0..100) {
+                    Toast.makeText(this, "请输入 0-100 的整数", Toast.LENGTH_SHORT).show()
+                } else {
+                    settings.setMatchThreshold(value)
+                    Toast.makeText(this, "已保存：$value 分", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
     }
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == DispatcherBroadcasts.ACTION_ENGINE_STATE_CHANGED) {
-                val newState = intent.getStringExtra(DispatcherBroadcasts.EXTRA_NEW_STATE) ?: return
-                try {
-                    val state = EngineState.valueOf(newState)
-                    updateEngineStateUi(state)
-                    val app = application as LuluApp
-                    loadDashboardData(app)
-                } catch (e: Exception) {
-                    // 容错
-                }
+            if (intent?.action != DispatcherBroadcasts.ACTION_ENGINE_STATE_CHANGED) return
+            val stateName = intent.getStringExtra(DispatcherBroadcasts.EXTRA_NEW_STATE) ?: return
+            runCatching {
+                updateEngineStateUi(EngineState.valueOf(stateName))
+                loadDashboardData(application as LuluApp)
             }
         }
     }
 
     private fun registerStatusReceiver() {
-        val filter = IntentFilter(DispatcherBroadcasts.ACTION_ENGINE_STATE_CHANGED)
         ContextCompat.registerReceiver(
             this,
             statusReceiver,
-            filter,
+            IntentFilter(DispatcherBroadcasts.ACTION_ENGINE_STATE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
     }
 
-    private fun createCardDrawable(): GradientDrawable {
+    private fun roundedDrawable(fillColor: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp2px(18).toFloat()
-            setColor(colorCard)
-            setStroke(dp2px(1), colorCardStroke)
+            cornerRadius = dp2px(radiusDp).toFloat()
+            setColor(fillColor)
+            strokeColor?.let { setStroke(dp2px(1), it) }
         }
     }
 
+    private fun glassDrawable(radiusDp: Int): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.argb(236, 255, 255, 255), Color.argb(218, 248, 251, 255))
+        ).apply {
+            cornerRadius = dp2px(radiusDp).toFloat()
+            setStroke(dp2px(1), Color.argb(224, 255, 255, 255))
+        }
+    }
+
+    private fun primaryActionDrawable(): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#329AFF"), colorPrimary, Color.parseColor("#3572ED"))
+        ).apply {
+            cornerRadius = dp2px(17).toFloat()
+            setStroke(dp2px(1), Color.argb(90, 255, 255, 255))
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun View.addFloatingTouchFeedback() {
+        val restingElevation = elevation
+        var pressed = false
+        fun release() {
+            if (!pressed) return
+            pressed = false
+            animate().cancel()
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationY(0f)
+                    .translationZ(0f)
+                    .setStartDelay(0L)
+                    .setDuration(260L)
+                    .setInterpolator(OvershootInterpolator(1.5f))
+                    .start()
+            } else {
+                scaleX = 1f
+                scaleY = 1f
+                translationY = 0f
+                translationZ = 0f
+            }
+        }
+        setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (isEnabled && ValueAnimator.areAnimatorsEnabled()) {
+                        pressed = true
+                        animate().cancel()
+                        animate()
+                            .scaleX(0.975f)
+                            .scaleY(0.975f)
+                            .translationY(-dp2px(2).toFloat())
+                            .translationZ(if (restingElevation > 0f) dp2px(3).toFloat() else 0f)
+                            .setStartDelay(0L)
+                            .setDuration(110L)
+                            .setInterpolator(DecelerateInterpolator())
+                            .start()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> release()
+                MotionEvent.ACTION_MOVE -> {
+                    if (event.x < 0 || event.y < 0 || event.x > width || event.y > height) release()
+                }
+            }
+            false
+        }
+    }
+
+    private fun animateSurfaceEntrance(surface: View) {
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        surface.alpha = 0f
+        surface.translationY = dp2px(8).toFloat()
+        surface.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(220L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
     private fun dp2px(dp: Int): Int {
-        val density = resources.displayMetrics.density
-        return (dp * density + 0.5f).toInt()
+        return (dp * resources.displayMetrics.density + 0.5f).toInt()
+    }
+
+    private inner class QuotaProgressView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val track = RectF()
+        private val fill = RectF()
+        private var gradient: LinearGradient? = null
+        private var displayedProgress = 0f
+        private var targetProgress = 0f
+        private var progressAnimator: ValueAnimator? = null
+
+        init {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+
+        fun setProgress(progress: Float) {
+            val nextProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+            if (nextProgress == targetProgress) return
+            progressAnimator?.cancel()
+            targetProgress = nextProgress
+            if (!ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow) {
+                displayedProgress = nextProgress
+                invalidate()
+                return
+            }
+            progressAnimator = ValueAnimator.ofFloat(displayedProgress, nextProgress).apply {
+                duration = 550L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { animation ->
+                    displayedProgress = animation.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+
+        override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+            super.onSizeChanged(width, height, oldWidth, oldHeight)
+            if (width > 0) {
+                gradient = LinearGradient(
+                    0f, 0f, width.toFloat(), 0f,
+                    intArrayOf(colorPrimary, Color.parseColor("#538DFF"), Color.parseColor("#9A7CEB")),
+                    null, Shader.TileMode.CLAMP
+                )
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val inset = resources.displayMetrics.density * 0.5f
+            val radius = height / 2f
+            track.set(inset, inset, width - inset, height - inset)
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor("#D6E3F5")
+            canvas.drawRoundRect(track, radius, radius, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = inset * 2
+            paint.color = Color.parseColor("#B9CFEC")
+            canvas.drawRoundRect(track, radius, radius, paint)
+            paint.style = Paint.Style.FILL
+            if (displayedProgress > 0f) {
+                fill.set(track.left, track.top, track.left + track.width() * displayedProgress, track.bottom)
+                paint.shader = gradient
+                canvas.drawRoundRect(fill, radius, radius, paint)
+                paint.shader = null
+            }
+        }
+
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.className = android.widget.ProgressBar::class.java.name
+            info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(
+                AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, 0f, 1f, targetProgress
+            )
+        }
+
+        override fun onDetachedFromWindow() {
+            progressAnimator?.cancel()
+            progressAnimator = null
+            displayedProgress = targetProgress
+            super.onDetachedFromWindow()
+        }
+    }
+
+    private inner class GlassAmbientView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            drawGlow(canvas, width * 0.96f, height * 0.12f, width * 0.58f, Color.argb(78, 91, 168, 255))
+            drawGlow(canvas, width * 0.05f, height * 0.55f, width * 0.72f, Color.argb(52, 139, 194, 255))
+            drawGlow(canvas, width * 0.9f, height * 0.84f, width * 0.52f, Color.argb(43, 175, 205, 255))
+        }
+
+        private fun drawGlow(canvas: Canvas, centerX: Float, centerY: Float, radius: Float, color: Int) {
+            paint.shader = RadialGradient(
+                centerX,
+                centerY,
+                radius,
+                color,
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(centerX, centerY, radius, paint)
+            paint.shader = null
+        }
+    }
+
+    private inner class BrandSparkView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val centerX = width * 0.46f
+            val centerY = height * 0.48f
+            val path = android.graphics.Path().apply {
+                moveTo(centerX, 0f)
+                quadTo(centerX + dp2px(2), centerY - dp2px(2), width.toFloat(), centerY)
+                quadTo(centerX + dp2px(2), centerY + dp2px(2), centerX, height.toFloat())
+                quadTo(centerX - dp2px(2), centerY + dp2px(2), 0f, centerY)
+                quadTo(centerX - dp2px(2), centerY - dp2px(2), centerX, 0f)
+                close()
+            }
+            paint.shader = android.graphics.LinearGradient(
+                0f,
+                0f,
+                width.toFloat(),
+                height.toFloat(),
+                colorPrimary,
+                Color.parseColor("#91C8FF"),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(path, paint)
+            paint.shader = null
+        }
+    }
+
+    private inner class HamburgerIconView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colorTextMain
+            strokeWidth = dp2px(2).toFloat()
+            strokeCap = Paint.Cap.ROUND
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val left = dp2px(2).toFloat()
+            val right = width - dp2px(2).toFloat()
+            val middle = height / 2f
+            canvas.drawLine(left, dp2px(3).toFloat(), right, dp2px(3).toFloat(), paint)
+            canvas.drawLine(left, middle, right, middle, paint)
+            canvas.drawLine(left, height - dp2px(3).toFloat(), right, height - dp2px(3).toFloat(), paint)
+        }
     }
 }

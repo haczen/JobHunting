@@ -1,4 +1,4 @@
-name: Build APK
+﻿name: Build APK
 
 on:
   push:
@@ -44,11 +44,12 @@ jobs:
           gradle assembleDebug --no-daemon --stacktrace > build.log 2>&1
           status=$?
           if [ $status -ne 0 ]; then
-            grep -E "^(e|error): " build.log | head -n 12 | while IFS= read -r line; do
+            grep -E "^(e|error): " build.log | head -n 8 | while IFS= read -r line; do
               echo "::error::$line"
             done
-            echo "----- last 60 lines -----"
-            tail -n 60 build.log
+            tail -n 25 build.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
             exit $status
           fi
 

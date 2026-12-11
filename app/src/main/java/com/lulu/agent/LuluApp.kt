@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import com.lulu.agent.agent.communicator.CommunicatorAgent
 import com.lulu.agent.agent.evaluator.EvaluatorAgent
+import com.lulu.agent.agent.knowledge.ProfileSeeder
 import com.lulu.agent.agent.scout.ScoutAgent
 import com.lulu.agent.agent.supervisor.SupervisorAgent
 import com.lulu.agent.data.local.AppDatabase
@@ -18,6 +19,10 @@ import com.lulu.agent.llm.DeepSeekClient
 import com.lulu.agent.llm.filter.LocalPreFilter
 import com.lulu.agent.llm.limiter.TokenUsageTracker
 import com.lulu.agent.llm.prompt.PromptManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * 全局 Application：统一依赖图谱装配
@@ -51,6 +56,9 @@ class LuluApp : Application() {
     // 调度总指挥中枢
     lateinit var taskDispatcher: TaskDispatcher private set
 
+    /** 仅用于首次启动写入内置档案等轻量 IO */
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     companion object {
         lateinit var instance: LuluApp private set
     }
@@ -60,6 +68,10 @@ class LuluApp : Application() {
         instance = this
         Log.i(tag, "LuluApp 进程启动，开始全链路依赖装配...")
         initStorageLayer()
+        ioScope.launch {
+            ProfileSeeder.seedIfEmpty(this@LuluApp, knowledgeRepository, configRepository)
+        }
+
         initCognitiveLayer()
         initAgentCluster()
         initDispatcher()

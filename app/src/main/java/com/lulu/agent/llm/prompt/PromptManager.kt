@@ -25,11 +25,13 @@ class PromptManager(
         jobTitle: String,
         companyName: String,
         jobDescription: String,
-        limit: Int = 4
+        limit: Int = 4,
+        extraQuery: String = ""
     ): String {
         val repository = knowledgeRepository ?: return ""
         return try {
-            val rendered = repository.renderFor(jobTitle, companyName, jobDescription, limit)
+            val query = if (extraQuery.isBlank()) jobDescription else jobDescription + "\n" + extraQuery
+            val rendered = repository.renderFor(jobTitle, companyName, query, limit)
             if (rendered.contains("未命中知识库条目")) "" else rendered
         } catch (e: Exception) {
             ""
@@ -121,8 +123,16 @@ class PromptManager(
             chatHistory = chatHistory,
             latestMessage = session.lastMessage
         )
+        // 检索时同时参考岗位 JD、HR 当前问题与最近几轮对话，确保能命中具体项目案例
+        val retrievalQuery = buildString {
+            append(session.lastMessage)
+            chatHistory.takeLast(4).forEach { message ->
+                append('\n').append(message.messageText)
+            }
+        }
         val knowledge = knowledgeBlock(
-            session.jobTitle, session.companyName, jobDescription
+            session.jobTitle, session.companyName, jobDescription, limit = 5,
+            extraQuery = retrievalQuery
         )
         val userPrompt = buildString {
             append(basePrompt)

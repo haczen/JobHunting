@@ -49,13 +49,22 @@ object KnowledgeRetriever {
         val queryTokens = tokenize(query)
         if (queryTokens.isEmpty()) return emptyList()
 
-        return documents
+        val ranked = documents
             .filter { it.enabled }
             .map { doc -> doc to score(doc, queryTokens) }
             .filter { (_, s) -> s >= minScore }
             .sortedByDescending { (_, s) -> s }
             .take(limit)
             .map { (doc, _) -> doc }
+
+        if (ranked.isNotEmpty()) return ranked
+
+        // 没有关键词命中时，回退到权重最高的素材，保证回复仍有真实案例可引用
+        return documents
+            .filter { it.enabled }
+            .sortedWith(compareByDescending<KnowledgeEntity> { it.weight }
+                .thenByDescending { it.updatedAt })
+            .take(minOf(2, limit))
     }
 
     /** 单条打分：标题、标签、正文分别计权，再叠加手动权重 */

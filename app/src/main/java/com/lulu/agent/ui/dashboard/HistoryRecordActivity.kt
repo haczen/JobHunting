@@ -499,7 +499,7 @@ class HistoryRecordActivity : AppCompatActivity() {
                 }
             }
 
-            val matchThreshold = com.lulu.agent.data.pref.AppSettings.getInstance(itemView.context).getMatchThreshold()
+            val matchThreshold = com.lulu.agent.data.pref.AppSettings.getInstance(this@HistoryRecordActivity).getMatchThreshold()
             if (item.matchScore >= matchThreshold) {
                 holder.scoreTv.text = "契合度: ${item.matchScore}分"
                 holder.scoreTv.setTextColor(Color.parseColor("#2BA471"))
@@ -539,3 +539,4 @@ class HistoryRecordActivity : AppCompatActivity() {
         return (dp * density + 0.5f).toInt()
     }
 }
+

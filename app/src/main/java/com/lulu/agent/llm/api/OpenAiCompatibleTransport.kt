@@ -9,9 +9,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.io.StringReader
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -73,14 +75,47 @@ class OpenAiCompatibleTransport(client: OkHttpClient = OkHttpClient()) {
 
     /** 拉取可用模型列表（返回模型 ID） */
     suspend fun listModels(config: LlmConfig): List<String> {
-        val request = Request.Builder()
-            .url(config.modelsEndpoint())
-            .header("Authorization", "Bearer ${config.apiKey}")
-            .header("Accept", "application/json")
-            .get()
-            .build()
-        val raw = execute(client, request)
-        return parseModelIds(raw)
+        val candidates = modelEndpointCandidates(config)
+        var lastError: Exception? = null
+        var lastNote = ""
+        for (url in candidates) {
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${config.apiKey}")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            val raw = try {
+                execute(client, request)
+            } catch (e: HttpFailure) {
+                lastError = e
+                lastNote = "HTTP ${e.message?.substringAfterLast(' ')}"
+                continue
+            } catch (e: IOException) {
+                lastError = e
+                lastNote = "网络异常"
+                continue
+            }
+            val ids = parseModelIds(raw)
+            if (ids.isNotEmpty()) return ids
+            lastNote = "返回内容不含模型列表"
+        }
+        throw IllegalStateException(
+            "拉取模型失败：$lastNote。请确认 Base URL 填的是 API 根地址（如 https://windhub.cc 或 https://xxx/v1），" +
+                "不要填站点页面地址；也可手动填写模型名。" 
+                + (lastError?.message?.let { "（$it）" } ?: "")
+        )
+    }
+
+    /** 依次尝试的候选模型地址，兼容 baseUrl 是否已包含 /v1 */
+    private fun modelEndpointCandidates(config: LlmConfig): List<HttpUrl> {
+        val base = config.baseUrl.trim().trimEnd('/')
+        val paths = if (base.endsWith("/v1")) {
+            listOf("$base/models")
+        } else {
+            listOf("$base/v1/models", "$base/models")
+        }
+        return paths.mapNotNull { it.toHttpUrlOrNull() }
     }
 
     private fun buildPayload(
@@ -162,7 +197,9 @@ class OpenAiCompatibleTransport(client: OkHttpClient = OkHttpClient()) {
 
     private fun parse(raw: String, protocol: ApiProtocol): LlmResult {
         try {
-            val body = JsonParser.parseString(raw).asJsonObject
+            val reader = com.google.gson.stream.JsonReader(StringReader(raw))
+            reader.isLenient = true
+            val body = JsonParser.parseReader(reader).asJsonObject
             check(body.get("error")?.isJsonNull != false) { "API 返回错误" }
             val text: String
             val input: Int
@@ -235,18 +272,48 @@ class OpenAiCompatibleTransport(client: OkHttpClient = OkHttpClient()) {
         }
     }
 
+    /**
+     * 解析模型列表。网关返回的 JSON 未必完全规范（尾逗号、注释、BOM 等），
+     * 因此先用宽松模式解析，失败再从原文里兜底提取 id。
+     */
     private fun parseModelIds(raw: String): List<String> {
-        val body = JsonParser.parseString(raw).asJsonObject
-        if (body.has("data")) {
-            return body.getAsJsonArray("data").mapNotNull { it.asJsonObject.string("id") }
+        val trimmed = raw.trim().removePrefix("\uFEFF")
+        if (trimmed.startsWith("<")) {
+            // 返回的是网页（多为 Base URL 指向了站点首页或路径拼错）
+            return emptyList()
         }
-        if (body.has("models")) {
-            return body.getAsJsonArray("models").mapNotNull { entry ->
-                val obj = entry.asJsonObject
-                obj.string("id") ?: obj.string("name")
+        val body = runCatching {
+            val reader = com.google.gson.stream.JsonReader(StringReader(trimmed))
+            reader.isLenient = true
+            JsonParser.parseReader(reader).asJsonObject
+        }.getOrNull()
+
+        if (body != null) {
+            if (body.has("data")) {
+                val ids = body.getAsJsonArray("data").mapNotNull { element ->
+                    runCatching { element.asJsonObject.string("id") }.getOrNull()
+                }
+                if (ids.isNotEmpty()) return ids
+            }
+            if (body.has("models")) {
+                val ids = body.getAsJsonArray("models").mapNotNull { entry ->
+                    runCatching {
+                        val obj = entry.asJsonObject
+                        obj.string("id") ?: obj.string("name")
+                    }.getOrNull()
+                }
+                if (ids.isNotEmpty()) return ids
             }
         }
-        throw IllegalStateException("未能解析模型列表（缺少 data / models 字段）")
+
+        // 兜底：从任意文本中抓 "id":"xxx" / "name":"models/xxx"
+        val found = Regex("\"(?:id|name)\"\\s*:\\s*\"([^\"]{1,120})\"")
+            .findAll(trimmed)
+            .map { it.groupValues[1] }
+            .filter { it.isNotBlank() && !it.contains(" ") }
+            .distinct()
+            .toList()
+        return found
     }
 
     private fun JsonObject.string(name: String): String? = get(name)?.takeUnless { it.isJsonNull }?.asString

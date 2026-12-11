@@ -12,8 +12,8 @@ android {
         applicationId = "com.jobhunter.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "2.1.0"
+        versionCode = 7
+        versionName = "2.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -67,5 +67,6 @@ dependencies {
 // 如果需要支持 Markdown 表格，再多加这一行（不需要表格可不加）：
     implementation("io.noties.markwon:ext-tables:4.6.2")
 }
+
 
 

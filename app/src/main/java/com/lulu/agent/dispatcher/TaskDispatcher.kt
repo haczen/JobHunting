@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
 import com.lulu.agent.accessibility.BossAccessibilityService
 import com.lulu.agent.accessibility.model.PageScene
 import com.lulu.agent.accessibility.model.ScrapedRawJob
@@ -78,7 +79,10 @@ class TaskDispatcher(
 
         private const val ID_TAB_JOB = "com.hpbr.bosszhipin:id/cl_tab_1"
         private const val ID_TAB_LABEL = "com.hpbr.bosszhipin:id/tv_tab_label"
+        private const val ID_FEED_LIST = "com.hpbr.bosszhipin:id/rv_list"
+        private const val ID_FEED_CARD_CONTAINER = "com.hpbr.bosszhipin:id/cl_card_container"
         private const val ID_DETAIL_CHAT_BTN = "com.hpbr.bosszhipin:id/btn_chat"
+        private const val ID_DETAIL_JOB_NAME = "com.hpbr.bosszhipin:id/tv_job_name"
         private const val ID_CHAT_EDIT_TEXT = "com.hpbr.bosszhipin:id/editText_with_scrollbar"
     }
 
@@ -318,32 +322,44 @@ class TaskDispatcher(
             if (!dispatcherScope.isActive || !stateMachine.getCurrentState().isOperating()) break
 
             val cardKey = "${card.previewCompany.trim()}_${card.previewTitle.trim()}"
-            processedJobKeys.add(cardKey)
 
             ensureInRecommendList()
 
             // 阶段一：抓取 JD 详情
             safeTransitionTo(EngineState.INSPECTING, "查看岗位详情")
-            val scrapeDeferred = CompletableDeferred<ScrapedRawJob?>()
+            var job: ScrapedRawJob? = null
+            for (attempt in 1..3) {
+                if (!dispatcherScope.isActive || !stateMachine.getCurrentState().isOperating()) break
+                val scrapeDeferred = CompletableDeferred<ScrapedRawJob?>()
+                scoutAgent.inspectJobDetail(
+                    cardBounds = card.bounds,
+                    onSuccess = { scrapeDeferred.complete(it) },
+                    onFailed = { scrapeDeferred.complete(null) }
+                )
+                val candidate = scrapeDeferred.await()
+                if (candidate != null && candidate.isValid()) {
+                    job = candidate
+                    break
+                }
+                broadcastStepLog("JD 抓取不完整，重试第 $attempt/3 次：${card.previewTitle}")
+                if (attempt < 3) returnToRecommendListAfterDetail()
+            }
 
-            scoutAgent.inspectJobDetail(
-                cardBounds = card.bounds,
-                onSuccess = { scrapeDeferred.complete(it) },
-                onFailed = { scrapeDeferred.complete(null) }
-            )
-
-            val job = scrapeDeferred.await()
-            if (job == null) {
-                ensureInRecommendList()
+            val validJob = job
+            if (validJob == null) {
+                processedJobKeys.add(cardKey)
+                broadcastStepLog("连续 3 次未取得有效 JD，暂时跳过岗位：${card.previewTitle}")
+                returnToRecommendListAfterDetail()
                 continue
             }
 
-            processedJobKeys.add(job.resolveJobId())
+            processedJobKeys.add(cardKey)
+            processedJobKeys.add(validJob.resolveJobId())
 
             // 阶段二：大模型评估
             safeTransitionTo(EngineState.THINKING, "模型评估契合度")
-            broadcastStepLog("🧠 模型正在推演【${job.companyName} - ${job.title}】...")
-            val evalResult = evaluatorAgent.evaluate(job, activeJobType)
+            broadcastStepLog("🧠 模型正在推演【${validJob.companyName} - ${validJob.title}】...")
+            val evalResult = evaluatorAgent.evaluate(validJob, activeJobType)
 
             humanDelay(1000L, 200L)
 
@@ -353,7 +369,7 @@ class TaskDispatcher(
                 val greetDeferred = CompletableDeferred<Boolean>()
 
                 communicatorAgent.executeGreeting(
-                    rawJob = job,
+                    rawJob = validJob,
                     evaluatorResult = evalResult,
                     jobType = activeJobType,
                     onSuccess = { greetDeferred.complete(true) },
@@ -386,9 +402,10 @@ class TaskDispatcher(
         var attempts = 0
         while (dispatcherScope.isActive && attempts < 3) {
             val root = service.rootInActiveWindow
-            if (root != null) {
-                val hasDetail = root.findAccessibilityNodeInfosByViewId(ID_DETAIL_CHAT_BTN).isNotEmpty()
-                val hasChat = root.findAccessibilityNodeInfosByViewId(ID_CHAT_EDIT_TEXT).isNotEmpty()
+            if (root != null && root.packageName?.toString() == BOSS_PKG) {
+                val hasDetail = hasViewId(root, ID_DETAIL_CHAT_BTN)
+                    || hasViewId(root, ID_DETAIL_JOB_NAME)
+                val hasChat = hasViewId(root, ID_CHAT_EDIT_TEXT)
                 root.recycle()
                 if (hasDetail || hasChat) {
                     service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
@@ -396,6 +413,8 @@ class TaskDispatcher(
                     attempts++
                     continue
                 }
+            } else {
+                root?.recycle()
             }
             break
         }
@@ -415,9 +434,10 @@ class TaskDispatcher(
 
         while (dispatcherScope.isActive && attempts < maxAttempts) {
             val root = service.rootInActiveWindow
-            if (root != null) {
-                val hasDetail = root.findAccessibilityNodeInfosByViewId(ID_DETAIL_CHAT_BTN).isNotEmpty()
-                val hasChat = root.findAccessibilityNodeInfosByViewId(ID_CHAT_EDIT_TEXT).isNotEmpty()
+            if (root != null && root.packageName?.toString() == BOSS_PKG) {
+                val hasDetail = hasViewId(root, ID_DETAIL_CHAT_BTN)
+                    || hasViewId(root, ID_DETAIL_JOB_NAME)
+                val hasChat = hasViewId(root, ID_CHAT_EDIT_TEXT)
                 root.recycle()
 
                 if (hasDetail || hasChat) {
@@ -426,6 +446,8 @@ class TaskDispatcher(
                     attempts++
                     continue
                 }
+            } else {
+                root?.recycle()
             }
             break
         }
@@ -434,6 +456,35 @@ class TaskDispatcher(
             TabNavHelper.switchToJobTab(service)
             humanDelay(800L, 150L)
         }
+    }
+
+    /** 抓取失败后先确认当前仍在 BOSS；若未回到推荐列表则返回一次，避免重复点击详情页坐标。 */
+    private suspend fun returnToRecommendListAfterDetail() {
+        val service = BossAccessibilityService.instance ?: return
+        val root = service.rootInActiveWindow
+        val bossRoot = root?.takeIf { it.packageName?.toString() == BOSS_PKG }
+        if (bossRoot == null) {
+            root?.recycle()
+            return
+        }
+        val alreadyOnFeed = (hasViewId(bossRoot, ID_FEED_LIST) || hasViewId(bossRoot, ID_FEED_CARD_CONTAINER)) &&
+            !hasViewId(bossRoot, ID_DETAIL_CHAT_BTN) &&
+            !hasViewId(bossRoot, ID_DETAIL_JOB_NAME) &&
+            !hasViewId(bossRoot, ID_CHAT_EDIT_TEXT)
+        bossRoot.recycle()
+
+        if (!alreadyOnFeed) {
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            humanDelay(900L, 150L)
+        }
+        ensureInRecommendList()
+    }
+
+    private fun hasViewId(root: AccessibilityNodeInfo, viewId: String): Boolean {
+        val nodes = root.findAccessibilityNodeInfosByViewId(viewId)
+        val found = !nodes.isNullOrEmpty()
+        nodes?.forEach { it.recycle() }
+        return found
     }
 
     private suspend fun resetToRecommendFeed() {

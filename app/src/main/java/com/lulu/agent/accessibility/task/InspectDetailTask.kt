@@ -1,10 +1,12 @@
 package com.lulu.agent.accessibility.task
 
+import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import com.lulu.agent.accessibility.model.ScrapedRawJob
 import com.lulu.agent.accessibility.util.GestureEngine
+import com.lulu.agent.accessibility.util.JobDetailTextParser
 import java.util.ArrayDeque
 
 /**
@@ -21,6 +23,9 @@ class InspectDetailTask(
 ) : BaseAutomationTask() {
 
     private val tag = "InspectDetailTask"
+
+    // 软放行阈值高于基类默认重试次数，保证验证阶段能实际进入兜底提取。
+    override val maxRetryCount: Int = 8
 
     /** 详情页校验连续失败次数，用于兜底放行 */
     private var verifyFailures = 0
@@ -88,7 +93,7 @@ class InspectDetailTask(
     }
 
     private fun handleVerifyDetailPage() {
-        val root = service.rootInActiveWindow
+        val root = getBossRoot(service)
         if (root == null) {
             retryCurrentStep(400L, "等待详情页渲染")
             return
@@ -102,7 +107,7 @@ class InspectDetailTask(
         val byText = containsAnyText(root, DETAIL_TEXT_SIGNALS)
         val hasSalaryText = containsAnyText(
             root,
-            listOf("K·", "K-", "元/天", "元/月", "薪")
+            listOf("K·", "K-", "元/天", "元/月", "薪", "万·")
         )
         root.recycle()
 
@@ -123,7 +128,7 @@ class InspectDetailTask(
     }
 
     private fun handleExtractData() {
-        val root = service.rootInActiveWindow
+        val root = getBossRoot(service)
         if (root == null) {
             retryCurrentStep(400L, "提取数据时根节点为空")
             return
@@ -135,25 +140,32 @@ class InspectDetailTask(
         val bossName = extract(root, ID_BOSS_NAME, BOSS_NAME_SUFFIXES)
         val bossTitle = extract(root, ID_BOSS_TITLE, BOSS_TITLE_SUFFIXES)
         val bossLabel = extract(root, ID_BOSS_LABEL, BOSS_LABEL_SUFFIXES)
-        var description = extract(root, ID_DESCRIPTION, DESCRIPTION_SUFFIXES)
+        val nodeText = collectVisibleText(root)
+        val parsed = JobDetailTextParser.parse(nodeText)
+        val viewDescription = extract(root, ID_DESCRIPTION, DESCRIPTION_SUFFIXES)
+        val description = if (viewDescription.length >= parsed.description.length) {
+            viewDescription
+        } else {
+            parsed.description
+        }
         val companyName = extract(root, ID_COMPANY_NAME, COMPANY_SUFFIXES)
+            .ifBlank { parsed.company }
+        val finalJobName = jobName.ifBlank { parsed.title }
+        val finalSalary = jobSalary.ifBlank { parsed.salary }
+        val finalLocation = location.ifBlank { parsed.location }
         root.recycle()
 
-        if (description.isEmpty()) {
-            // 兜底：从整页文本里找“职位描述/岗位职责”之后的长段落
-            description = ""
-        }
-
-        if (jobName.isEmpty() && description.isEmpty()) {
-            retryCurrentStep(500L, "提取到的岗位名与描述皆为空")
+        if (finalJobName.isBlank() || companyName.isBlank() || description.length < 30) {
+            Log.w(tag, "详情数据不完整 (title=${finalJobName.isNotBlank()}, company=${companyName.isNotBlank()}, jdChars=${description.length}, nodes=${nodeText.size})")
+            retryCurrentStep(650L, "详情页已打开，但岗位名称/公司/JD 未提取完整（JD ${description.length} 字）")
             return
         }
 
         val job = ScrapedRawJob(
-            title = jobName,
+            title = finalJobName,
             companyName = companyName,
-            salaryText = jobSalary,
-            city = location,
+            salaryText = finalSalary,
+            city = finalLocation,
             hrName = bossName,
             hrTitle = bossTitle,
             hrActiveStatus = bossLabel,
@@ -161,9 +173,23 @@ class InspectDetailTask(
             timestamp = System.currentTimeMillis()
         )
 
-        sendTaskMessage("成功采集【$companyName - $jobName】，JD 长度: ${description.length} 字")
+        sendTaskMessage("成功采集【$companyName - $finalJobName】，JD 长度: ${description.length} 字")
         onJobScraped?.invoke(job)
         finishTask()
+    }
+
+    /** 优先取 BOSS 应用窗口，避免悬浮层或系统弹窗成为 active root。 */
+    private fun getBossRoot(service: AccessibilityService): AccessibilityNodeInfo? {
+        val active = service.rootInActiveWindow
+        if (active != null && active.packageName?.toString() == "com.hpbr.bosszhipin") return active
+        active?.recycle()
+        for (window in service.windows) {
+            if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = window.root ?: continue
+            if (root.packageName?.toString() == "com.hpbr.bosszhipin") return root
+            root.recycle()
+        }
+        return null
     }
 
     /** 先按完整 id 取，再按 id 后缀遍历兜底 */
@@ -203,30 +229,59 @@ class InspectDetailTask(
         return false
     }
 
+    /** 收集可见文本节点作为 ID 失效时的页面级解析输入；限制节点数和总字符数。 */
+    private fun collectVisibleText(root: AccessibilityNodeInfo): List<String> {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        val texts = LinkedHashSet<String>()
+        queue.add(AccessibilityNodeInfo.obtain(root))
+        var visited = 0
+        var totalChars = 0
+        while (queue.isNotEmpty() && visited < 1200 && totalChars < 24000) {
+            val node = queue.removeFirst()
+            visited++
+            val text = node.text?.toString()?.trim().orEmpty()
+            if (text.length >= 2 && texts.add(text)) totalChars += text.length
+            val desc = node.contentDescription?.toString()?.trim().orEmpty()
+            if (desc.length >= 2 && texts.add(desc)) totalChars += desc.length
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                queue.add(child)
+            }
+            node.recycle()
+        }
+        while (queue.isNotEmpty()) queue.removeFirst().recycle()
+        return texts.toList()
+    }
+
     /** 广度优先遍历，匹配 view id 后缀；最多扫描 800 个节点避免卡顿 */
     private fun hasAnyIdSuffix(root: AccessibilityNodeInfo, suffixes: List<String>): Boolean {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         var visited = 0
         while (queue.isNotEmpty() && visited < 800) {
             val node = queue.removeFirst()
             visited++
             val id = node.viewIdResourceName ?: ""
-            if (id.isNotEmpty() && suffixes.any { id.endsWith(it) }) {
+            val matched = id.isNotEmpty() && suffixes.any { id.endsWith(it) }
+            if (matched) {
+                node.recycle()
+                while (queue.isNotEmpty()) queue.removeFirst().recycle()
                 return true
             }
             for (index in 0 until node.childCount) {
                 val child = node.getChild(index) ?: continue
                 queue.add(child)
             }
+            node.recycle()
         }
+        while (queue.isNotEmpty()) queue.removeFirst().recycle()
         return false
     }
 
     /** 广度优先遍历，返回第一个 id 后缀匹配节点的文本 */
     private fun findFirstTextBySuffix(root: AccessibilityNodeInfo, suffixes: List<String>): String {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         var visited = 0
         while (queue.isNotEmpty() && visited < 800) {
             val node = queue.removeFirst()
@@ -234,13 +289,19 @@ class InspectDetailTask(
             val id = node.viewIdResourceName ?: ""
             if (id.isNotEmpty() && suffixes.any { id.endsWith(it) }) {
                 val text = node.text?.toString()?.trim().orEmpty()
-                if (text.isNotEmpty()) return text
+                if (text.isNotEmpty()) {
+                    node.recycle()
+                    while (queue.isNotEmpty()) queue.removeFirst().recycle()
+                    return text
+                }
             }
             for (index in 0 until node.childCount) {
                 val child = node.getChild(index) ?: continue
                 queue.add(child)
             }
+            node.recycle()
         }
+        while (queue.isNotEmpty()) queue.removeFirst().recycle()
         return ""
     }
 

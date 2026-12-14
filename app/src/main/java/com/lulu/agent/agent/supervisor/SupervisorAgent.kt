@@ -13,7 +13,7 @@ import com.lulu.agent.dispatcher.contract.DispatcherBroadcasts
 class SupervisorAgent(context: Context) : BaseAgent(context, "SupervisorAgent") {
 
     private var consecutiveFailureCount = 0
-    private val maxAllowedFailures = 4 // 连续失败 4 次则自动熔断（防止卡在死循环页面）
+    private val maxAllowedFailures = 4 // 连续失败达到阈值时仅记录提示；安全熔断由明确风控信号触发
 
     override fun start() {
         super.start()
@@ -50,7 +50,10 @@ class SupervisorAgent(context: Context) : BaseAgent(context, "SupervisorAgent") 
                         consecutiveFailureCount++
                         Log.w(tag, "任务连续失败计数: $consecutiveFailureCount / $maxAllowedFailures")
                         if (consecutiveFailureCount >= maxAllowedFailures) {
-                            triggerEmergencyStop("CONSECUTIVE_FAILURES", "任务连续失败超过 $maxAllowedFailures 次，疑似界面卡死或未知阻断")
+                            // 普通页面识别/抓取失败不等同于平台安全风控；不要因此全局熔断。
+                            // 真正验证码/安全验证仍由 ACTION_RISK_TRIGGERED 单独急停处理。
+                            sendAgentLog("连续任务失败 $consecutiveFailureCount 次：跳过当前页面并继续巡查；如持续发生请检查页面与无障碍权限", isHighlight = false)
+                            consecutiveFailureCount = 0
                         }
                     } else if (status == DispatcherBroadcasts.STATUS_SUCCESS) {
                         consecutiveFailureCount = 0

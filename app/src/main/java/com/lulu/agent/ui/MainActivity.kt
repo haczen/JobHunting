@@ -3,6 +3,7 @@ package com.lulu.agent.ui
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Dialog
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,6 +21,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -39,6 +41,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.children
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.lulu.agent.LuluApp
 import com.lulu.agent.R
@@ -52,12 +56,28 @@ import com.lulu.agent.ui.knowledge.KnowledgeBaseActivity
 import com.lulu.agent.ui.resume.ResumeTailorActivity
 import com.lulu.agent.ui.settings.ApiKeyConfigActivity
 import com.lulu.agent.ui.settings.ResumeEditorActivity
+import com.lulu.agent.ui.update.AppUpdateChecker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Calendar
 
 class MainActivity : AppCompatActivity() {
+
+    private val updateTag = "AppUpdate"
+
+    companion object {
+        private const val STATE_PENDING_INSTALL_PATH = "pending_update_install_path"
+        private const val STATE_AWAITING_INSTALL_PERMISSION = "awaiting_update_install_permission"
+        private const val UPDATE_PREFERENCES = "app_update_preferences"
+        private const val KEY_LAST_UPDATE_CHECK = "last_check_time_ms"
+        private const val UPDATE_CHECK_COOLDOWN_MS = 5 * 60 * 1000L
+    }
 
     private val bossPackage = "com.hpbr.bosszhipin"
 
@@ -92,8 +112,16 @@ class MainActivity : AppCompatActivity() {
     private val colorSuccessSoft = Color.parseColor("#ECFAF0")
     private val colorWarning = Color.parseColor("#FF9F0A")
 
+    private var awaitingInstallPermission = false
+    private var pendingInstallFile: File? = null
+    private var pendingUpdateRelease: AppUpdateChecker.ReleaseInfo? = null
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingInstallFile = savedInstanceState?.getString(STATE_PENDING_INSTALL_PATH)?.let(::File)
+        awaitingInstallPermission = savedInstanceState?.getBoolean(STATE_AWAITING_INSTALL_PERMISSION) == true
         supportActionBar?.hide()
         window.statusBarColor = colorBackground
         window.navigationBarColor = colorSurface
@@ -105,11 +133,27 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshAllStatus()
+        if (awaitingInstallPermission) {
+            resumePendingInstallIfAllowed()
+        } else {
+            checkForUpdatesOnLaunch()
+        }
+        pendingUpdateRelease?.let { release ->
+            pendingUpdateRelease = null
+            showUpdateAvailableDialog(release)
+        }
     }
 
     override fun onDestroy() {
+        updateDownloadJob?.cancel()
         super.onDestroy()
         unregisterReceiver(statusReceiver)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        pendingInstallFile?.let { outState.putString(STATE_PENDING_INSTALL_PATH, it.absolutePath) }
+        outState.putBoolean(STATE_AWAITING_INSTALL_PERMISSION, awaitingInstallPermission)
+        super.onSaveInstanceState(outState)
     }
 
     private fun buildContentView(): View {
@@ -938,6 +982,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        addSetting("检查应用更新", "检查并安装最新稳定版") {
+            checkForUpdatesOnLaunch(force = true)
+        }
         dialog.setContentView(container)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.show()
@@ -1034,6 +1081,199 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .show()
+    }
+
+    /** Launch-time check is silent unless a newer stable APK is available. */
+    private fun checkForUpdatesOnLaunch(force: Boolean = false) {
+        if (updateCheckJob?.isActive == true) return
+        val preferences = getSharedPreferences(UPDATE_PREFERENCES, MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val lastCheck = preferences.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        if (!force && now - lastCheck < UPDATE_CHECK_COOLDOWN_MS) return
+        preferences.edit().putLong(KEY_LAST_UPDATE_CHECK, now).apply()
+        updateCheckJob = lifecycleScope.launch {
+            try {
+                Log.i(updateTag, "Checking latest GitHub Release (force=$force)")
+                val latest = withContext(Dispatchers.IO) { AppUpdateChecker.fetchLatestRelease() }
+                val currentVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+                val comparison = AppUpdateChecker.compareVersions(latest.version, currentVersion)
+                Log.i(updateTag, "Installed=$currentVersion latest=${latest.version} comparison=$comparison")
+                if (comparison > 0) {
+                    showUpdateAvailableDialog(latest)
+                } else if (force && !isFinishing) {
+                    Toast.makeText(this@MainActivity, "当前已是最新版本（$currentVersion）", Toast.LENGTH_SHORT).show()
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                Log.w(updateTag, "Update check failed: ${error.message}", error)
+                if (!force) preferences.edit().remove(KEY_LAST_UPDATE_CHECK).apply()
+                if (force && !isFinishing && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    Toast.makeText(this@MainActivity, "检查更新失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun showUpdateAvailableDialog(release: AppUpdateChecker.ReleaseInfo) {
+        if (isFinishing || isDestroyed) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            pendingUpdateRelease = release
+            return
+        }
+        val notes = release.releaseNotes.trim().take(900).ifBlank { "包含体验改进与问题修复。" }
+        AlertDialog.Builder(this)
+            .setTitle("发现新版本 ${release.version}")
+            .setMessage("当前版本：${packageManager.getPackageInfo(packageName, 0).versionName}\n\n更新内容：\n$notes\n\n现在下载并安装吗？")
+            .setNegativeButton("稍后") { _, _ -> }
+            .setPositiveButton("下载并安装") { _, _ -> downloadAndInstallUpdate(release) }
+            .show()
+    }
+
+    private fun downloadAndInstallUpdate(release: AppUpdateChecker.ReleaseInfo) {
+        if (updateDownloadJob?.isActive == true) return
+
+        val progressContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp2px(24), dp2px(8), dp2px(24), dp2px(8))
+        }
+        val progressText = TextView(this).apply {
+            text = "正在连接更新服务器…"
+            textSize = 14f
+            setTextColor(colorTextMain)
+        }
+        val progressBar = android.widget.ProgressBar(
+            this,
+            null,
+            android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            progress = 0
+            isIndeterminate = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp2px(8)
+            ).apply { topMargin = dp2px(14) }
+        }
+        progressContent.addView(progressText)
+        progressContent.addView(progressBar)
+
+        val progressDialog = AlertDialog.Builder(this)
+            .setTitle("下载 JobHunter ${release.version}")
+            .setView(progressContent)
+            .setNegativeButton("取消下载", null)
+            .create()
+        progressDialog.setOnShowListener {
+            progressDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                updateDownloadJob?.cancel()
+                progressDialog.dismiss()
+            }
+        }
+        progressDialog.setOnCancelListener { updateDownloadJob?.cancel() }
+        progressDialog.setCanceledOnTouchOutside(false)
+        progressDialog.show()
+
+        updateDownloadJob = lifecycleScope.launch {
+            val ownerJob = currentCoroutineContext()[Job]
+            try {
+                val destination = File(cacheDir, "updates/jobhunter-v${release.version}.apk")
+                val downloaded = withContext(Dispatchers.IO) {
+                    AppUpdateChecker.downloadApk(release, destination) { percent ->
+                        ownerJob?.ensureActive()
+                        runOnUiThread {
+                            if (progressDialog.isShowing) {
+                                progressBar.isIndeterminate = false
+                                progressBar.progress = percent
+                                progressText.text = if (percent == 100) "校验安装包…" else "正在下载… $percent%"
+                            }
+                        }
+                    }
+                }
+                if (progressDialog.isShowing) progressDialog.dismiss()
+                if (!isFinishing && !isDestroyed) startInstallOrRequestPermission(downloaded)
+            } catch (cancelled: CancellationException) {
+                if (progressDialog.isShowing) progressDialog.dismiss()
+                throw cancelled
+            } catch (error: Exception) {
+                if (progressDialog.isShowing) progressDialog.dismiss()
+                if (!isFinishing && !isDestroyed) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("更新下载失败")
+                        .setMessage(error.message ?: "网络连接中断或安装包校验失败。")
+                        .setPositiveButton("知道了", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun startInstallOrRequestPermission(apkFile: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingInstallFile = apkFile
+            awaitingInstallPermission = true
+            showInstallPermissionDialog()
+            return
+        }
+        launchPackageInstaller(apkFile)
+    }
+
+    private fun showInstallPermissionDialog() {
+        if (isFinishing || isDestroyed || pendingInstallFile?.isFile != true) return
+        AlertDialog.Builder(this)
+            .setTitle("允许安装更新")
+            .setMessage("Android 需要允许 JobHunter 安装本次下载的更新。开启后会继续进入系统安装确认页。")
+            .setNegativeButton("稍后") { _, _ ->
+                awaitingInstallPermission = false
+                pendingInstallFile = null
+            }
+            .setPositiveButton("前往开启") { _, _ ->
+                awaitingInstallPermission = true
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                } catch (error: Exception) {
+                    awaitingInstallPermission = false
+                    Toast.makeText(this, "无法打开安装权限设置", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun resumePendingInstallIfAllowed() {
+        if (!awaitingInstallPermission) return
+        awaitingInstallPermission = false
+        val file = pendingInstallFile
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && packageManager.canRequestPackageInstalls()) {
+            pendingInstallFile = null
+            if (file != null && file.isFile) launchPackageInstaller(file)
+        } else {
+            pendingInstallFile = file?.takeIf { it.isFile }
+            if (pendingInstallFile != null) showInstallPermissionDialog()
+        }
+    }
+
+    private fun launchPackageInstaller(apkFile: File) {
+        try {
+            val apkUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+            val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(installIntent)
+        } catch (error: Exception) {
+            pendingInstallFile = apkFile.takeIf { it.isFile }
+            AlertDialog.Builder(this)
+                .setTitle("无法打开安装器")
+                .setMessage(error.message ?: "请在下载目录中手动安装更新包。")
+                .setNegativeButton("稍后", null)
+                .setPositiveButton("重试安装") { _, _ ->
+                    pendingInstallFile?.let(::launchPackageInstaller)
+                }
+                .show()
+        }
     }
 
     private val statusReceiver = object : BroadcastReceiver() {

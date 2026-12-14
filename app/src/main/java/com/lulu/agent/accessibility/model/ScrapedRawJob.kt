@@ -33,7 +33,7 @@ data class ScrapedRawJob(
      * 校验抓取到的信息是否包含最低限度的核心要素
      */
     fun isValid(): Boolean {
-        return title.isNotBlank() && companyName.isNotBlank()
+        return title.isNotBlank() && companyName.isNotBlank() && jobDescription.trim().length >= 30
     }
 
     /**

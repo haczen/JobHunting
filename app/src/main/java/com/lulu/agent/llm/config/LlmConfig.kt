@@ -26,7 +26,7 @@ data class LlmConfig(
 ) {
     fun validated(): LlmConfig {
         val url = baseUrl.trim().toHttpUrlOrNull()
-        require(url != null && (url.scheme == "https" || url.scheme == "http")) { "Base URL 必须是有效的 HTTP(S) 地址" }
+        require(url != null && url.scheme == "https") { "Base URL 必须是有效的 HTTPS 地址" }
         require(url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null) {
             "Base URL 不能包含凭证、查询串或片段"
         }

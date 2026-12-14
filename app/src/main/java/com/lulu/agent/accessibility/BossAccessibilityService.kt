@@ -17,6 +17,7 @@ import com.lulu.agent.accessibility.task.InspectDetailTask
 import com.lulu.agent.accessibility.task.ScrollFeedTask
 import com.lulu.agent.accessibility.task.SendGreetingTask
 import com.lulu.agent.accessibility.task.TaskCallback
+import com.lulu.agent.agent.supervisor.RiskDetector
 import com.lulu.agent.dispatcher.contract.DispatcherBroadcasts
 
 /**
@@ -44,6 +45,7 @@ class BossAccessibilityService : AccessibilityService(), TaskCallback {
 
         // 关键页面特征 ID
         private const val ID_FEED_LIST = "com.hpbr.bosszhipin:id/rv_list"
+        private const val ID_FEED_CARD_CONTAINER = "com.hpbr.bosszhipin:id/cl_card_container"
         private const val ID_DETAIL_CHAT_BTN = "com.hpbr.bosszhipin:id/btn_chat"
         private const val ID_DETAIL_JOB_NAME = "com.hpbr.bosszhipin:id/tv_job_name"
         private const val ID_CHAT_EDIT_TEXT = "com.hpbr.bosszhipin:id/editText_with_scrollbar"
@@ -86,8 +88,25 @@ class BossAccessibilityService : AccessibilityService(), TaskCallback {
         if (now - lastSceneCheckTimestamp < 300L) return
         lastSceneCheckTimestamp = now
 
-        val root = rootInActiveWindow ?: return
+        val activeRoot = rootInActiveWindow
+        val activePackage = activeRoot?.packageName?.toString()
+        if (activeRoot != null && activePackage != TARGET_PACKAGE) {
+            val overlayRisk = RiskDetector.detectFromNode(activeRoot)
+            activeRoot.recycle()
+            if (overlayRisk != null) {
+                Log.e(tag, "检测到系统/弹层验证信号: ${overlayRisk.type} (${overlayRisk.matchedKeyword})")
+                if (lastKnownScene != PageScene.CAPTCHA_RISK) {
+                    lastKnownScene = PageScene.CAPTCHA_RISK
+                    broadcastSceneChange(PageScene.CAPTCHA_RISK)
+                    broadcastRiskTriggered(overlayRisk.type.name, overlayRisk.matchedKeyword)
+                }
+                return
+            }
+        }
+
+        val root = (if (activePackage == TARGET_PACKAGE) activeRoot else getBossAppRoot()) ?: return
         val currentScene = detectCurrentScene(root)
+        val riskEvidence = if (currentScene.isRisk) RiskDetector.detectFromNode(root) else null
         root.recycle()
 
         if (currentScene != lastKnownScene && currentScene != PageScene.UNKNOWN) {
@@ -97,18 +116,14 @@ class BossAccessibilityService : AccessibilityService(), TaskCallback {
 
             if (currentScene.isRisk) {
                 Log.e(tag, "🚨 检测到风控验证场景，广播警报！")
-                broadcastRiskTriggered("CAPTCHA_INTERCEPT", "检测到滑动验证码或安全验证弹窗")
+                broadcastRiskTriggered(riskEvidence?.type?.name ?: "CAPTCHA_INTERCEPT", riskEvidence?.matchedKeyword ?: "检测到明确验证/风控信号")
             }
         }
     }
 
     private fun detectCurrentScene(root: AccessibilityNodeInfo): PageScene {
-        // 1. 优先判定风控与安全弹窗
-        if (hasNodeByText(root, "安全验证") ||
-            hasNodeByText(root, "拖动滑块") ||
-            hasNodeByText(root, "人脸识别") ||
-            hasNodeByText(root, "操作过于频繁")
-        ) {
+        // 1. 仅在命中高置信验证码/风控特征时急停；普通页面中的提示词不构成拦截。
+        if (RiskDetector.detectFromNode(root) != null) {
             return PageScene.CAPTCHA_RISK
         }
 
@@ -141,28 +156,49 @@ class BossAccessibilityService : AccessibilityService(), TaskCallback {
         }
 
         // 5. 判定职位列表推荐流
-        if (hasNodeById(root, ID_FEED_LIST)) {
+        if (hasNodeById(root, ID_FEED_LIST) || hasNodeById(root, ID_FEED_CARD_CONTAINER)) {
             return PageScene.RECOMMEND_LIST
         }
 
         return PageScene.UNKNOWN
     }
 
+    /** 优先从 BOSS 应用窗口取节点，避免系统/其他应用的 active window 混入页面判定。 */
+    private fun getBossAppRoot(): AccessibilityNodeInfo? {
+        val active = rootInActiveWindow
+        if (active != null && active.packageName?.toString() == TARGET_PACKAGE) return active
+        active?.recycle()
+
+        for (window in windows) {
+            if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = window.root ?: continue
+            if (root.packageName?.toString() == TARGET_PACKAGE) return root
+            root.recycle()
+        }
+        return null
+    }
+
     /** 广度优先匹配 view id 后缀，兼容 BOSS 改版后的命名变化 */
     private fun hasAnyIdSuffix(root: AccessibilityNodeInfo, suffixes: List<String>): Boolean {
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
-        queue.add(root)
+        queue.add(AccessibilityNodeInfo.obtain(root))
         var visited = 0
         while (queue.isNotEmpty() && visited < 600) {
             val node = queue.removeFirst()
             visited++
             val id = node.viewIdResourceName ?: ""
-            if (id.isNotEmpty() && suffixes.any { id.endsWith(it) }) return true
+            if (id.isNotEmpty() && suffixes.any { id.endsWith(it) }) {
+                node.recycle()
+                while (queue.isNotEmpty()) queue.removeFirst().recycle()
+                return true
+            }
             for (index in 0 until node.childCount) {
                 val child = node.getChild(index) ?: continue
                 queue.add(child)
             }
+            node.recycle()
         }
+        while (queue.isNotEmpty()) queue.removeFirst().recycle()
         return false
     }
 

@@ -1,5 +1,5 @@
 ﻿<resources>
-    <string name="app_name">职猎 JobHunter</string>
+    <string name="app_name">职猎</string>
     <string name="accessibility_service_description">职猎使用无障碍服务模拟真人操作，在两个招聘平台内自动巡查岗位、回复消息与投递简历。所有数据仅保存在本机。</string>
     <string name="llm_config_title">模型 API 配置</string>
     <string name="llm_deepseek_console">DeepSeek 控制台</string>

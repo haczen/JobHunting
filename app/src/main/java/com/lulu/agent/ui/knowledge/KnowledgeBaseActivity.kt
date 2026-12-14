@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.lulu.agent.LuluApp
 import com.lulu.agent.data.local.entity.KnowledgeEntity
+import com.lulu.agent.ui.theme.CyberGlassTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,10 +37,10 @@ class KnowledgeBaseActivity : AppCompatActivity() {
     private lateinit var listContainer: LinearLayout
     private lateinit var emptyView: TextView
 
-    private val colorBg = Color.parseColor("#F5F7FA")
-    private val colorTextMain = Color.parseColor("#0F172A")
-    private val colorTextSub = Color.parseColor("#94A3B8")
-    private val colorPrimary = Color.parseColor("#4F46E5")
+    private val colorBg = CyberGlassTheme.background
+    private val colorTextMain = CyberGlassTheme.textMain
+    private val colorTextSub = CyberGlassTheme.textSub
+    private val colorPrimary = CyberGlassTheme.primary
 
     private val openDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { importFrom(it) }
@@ -50,6 +51,7 @@ class KnowledgeBaseActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
+        CyberGlassTheme.applySystemBars(this)
         buildUi()
         reload()
     }
@@ -62,7 +64,7 @@ class KnowledgeBaseActivity : AppCompatActivity() {
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(colorBg)
+            background = CyberGlassTheme.screenBackground(this@KnowledgeBaseActivity)
         }
 
         val topBar = LinearLayout(this).apply {
@@ -80,15 +82,19 @@ class KnowledgeBaseActivity : AppCompatActivity() {
             text = "导入"
             textSize = 14f
             setTextColor(colorPrimary)
+            background = CyberGlassTheme.pill(this@KnowledgeBaseActivity, CyberGlassTheme.primarySoft)
             setPadding(dp(10), dp(6), dp(10), dp(6))
             setOnClickListener { openFilePicker() }
+            CyberGlassTheme.addPressFeedback(this)
         })
         topBar.addView(TextView(this).apply {
             text = "＋ 新增"
             textSize = 14f
             setTextColor(colorPrimary)
+            background = CyberGlassTheme.pill(this@KnowledgeBaseActivity, CyberGlassTheme.secondarySoft, CyberGlassTheme.secondary)
             setPadding(dp(10), dp(6), dp(10), dp(6))
             setOnClickListener { showEditor(null) }
+            CyberGlassTheme.addPressFeedback(this)
         })
         root.addView(topBar)
 
@@ -140,7 +146,7 @@ class KnowledgeBaseActivity : AppCompatActivity() {
     private fun buildCard(entity: KnowledgeEntity): View {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
+            background = CyberGlassTheme.glassPanel(this@KnowledgeBaseActivity, 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -151,6 +157,7 @@ class KnowledgeBaseActivity : AppCompatActivity() {
                 text = entity.title.ifBlank { "（未命名）" }
                 textSize = 15f
                 setTextColor(colorTextMain)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
             })
             addView(TextView(this@KnowledgeBaseActivity).apply {
                 text = buildString {
@@ -159,7 +166,7 @@ class KnowledgeBaseActivity : AppCompatActivity() {
                     if (!entity.enabled) append(" · 已停用")
                 }
                 textSize = 11f
-                setTextColor(colorTextSub)
+                setTextColor(CyberGlassTheme.primary)
                 setPadding(0, dp(4), 0, dp(6))
             })
             addView(TextView(this@KnowledgeBaseActivity).apply {
@@ -199,8 +206,14 @@ class KnowledgeBaseActivity : AppCompatActivity() {
             text = label
             textSize = 12f
             setTextColor(if (danger) Color.parseColor("#D93026") else colorPrimary)
+            background = CyberGlassTheme.pill(
+                this@KnowledgeBaseActivity,
+                if (danger) CyberGlassTheme.errorSoft else CyberGlassTheme.primarySoft,
+                if (danger) CyberGlassTheme.error else CyberGlassTheme.primary
+            )
             setPadding(0, dp(4), dp(18), dp(4))
             setOnClickListener { onClick() }
+            CyberGlassTheme.addPressFeedback(this)
         }
     }
 
@@ -212,22 +225,31 @@ class KnowledgeBaseActivity : AppCompatActivity() {
         val titleInput = EditText(this).apply {
             hint = "标题，如：支付中台重构"
             setText(existing?.title.orEmpty())
+            setTextColor(CyberGlassTheme.textMain)
+            setHintTextColor(CyberGlassTheme.textMuted)
+            background = CyberGlassTheme.inputSurface(this@KnowledgeBaseActivity, 10)
         }
         val tagInput = EditText(this).apply {
             hint = "标签，逗号分隔，如：Kotlin,高并发"
             setText(existing?.tags.orEmpty())
+            setTextColor(CyberGlassTheme.textMain)
+            setHintTextColor(CyberGlassTheme.textMuted)
+            background = CyberGlassTheme.inputSurface(this@KnowledgeBaseActivity, 10)
         }
         val contentInput = EditText(this).apply {
             hint = "具体内容：你做了什么、用了什么技术、量化结果"
             setText(existing?.content.orEmpty())
             minLines = 4
             gravity = Gravity.TOP
+            setTextColor(CyberGlassTheme.textMain)
+            setHintTextColor(CyberGlassTheme.textMuted)
+            background = CyberGlassTheme.inputSurface(this@KnowledgeBaseActivity, 10)
         }
         container.addView(titleInput)
         container.addView(tagInput)
         container.addView(contentInput)
 
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(if (existing == null) "新增素材" else "编辑素材")
             .setView(container)
             .setNegativeButton("取消", null)
@@ -251,7 +273,15 @@ class KnowledgeBaseActivity : AppCompatActivity() {
                     toast("已保存")
                 }
             }
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(
+                CyberGlassTheme.glassPanel(this@KnowledgeBaseActivity, 20, CyberGlassTheme.secondary)
+            )
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(CyberGlassTheme.textSub)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(CyberGlassTheme.primary)
+        }
+        dialog.show()
     }
 
     private fun openFilePicker() {

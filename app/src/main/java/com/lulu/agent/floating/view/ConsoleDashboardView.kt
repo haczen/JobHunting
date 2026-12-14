@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.lulu.agent.floating.state.HUDUiState
+import com.lulu.agent.ui.theme.CyberGlassTheme
 import kotlin.math.abs
 
 /**
@@ -37,13 +38,7 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
     private var touchDownRawY = 0f
 
     init {
-        // 大面板背景：深灰近黑玻璃拟态
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp2px(16).toFloat()
-            setColor(Color.parseColor("#F216161A"))
-            setStroke(2, Color.parseColor("#4D5C6BC0"))
-        }
+        background = CyberGlassTheme.glassPanel(context, 18, CyberGlassTheme.primary)
 
         val pad = dp2px(14)
         setPadding(pad, pad, pad, pad)
@@ -59,10 +54,10 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
         }
 
         val appTitle = TextView(context).apply {
-            text = "BossAgent 深度驾驶舱"
+            text = "职猎 · 深度驾驶舱"
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(CyberGlassTheme.textMain)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
         }
 
@@ -77,11 +72,7 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
         // ==================== 状态与标的展示 ====================
         val metaLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            val bg = GradientDrawable().apply {
-                cornerRadius = dp2px(8).toFloat()
-                setColor(Color.parseColor("#26262B"))
-            }
-            background = bg
+            background = CyberGlassTheme.inputSurface(context, 10)
             setPadding(dp2px(8), dp2px(6), dp2px(8), dp2px(6))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -94,13 +85,13 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
         statusTv = TextView(context).apply {
             text = "状态: 就绪"
             textSize = 11f
-            setTextColor(Color.parseColor("#81C784"))
+            setTextColor(CyberGlassTheme.success)
         }
 
         targetTv = TextView(context).apply {
             text = "标的: 等待开始"
             textSize = 11f
-            setTextColor(Color.parseColor("#E0E0E0"))
+            setTextColor(CyberGlassTheme.textSub)
             isSingleLine = true
         }
 
@@ -111,11 +102,7 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
         // ==================== DeepSeek 实时思考流面板 ====================
         val thoughtContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(8).toFloat()
-                setColor(Color.parseColor("#231E33")) // 微淡紫暗黑
-                setStroke(1, Color.parseColor("#7E57C2"))
-            }
+            background = CyberGlassTheme.glassPanel(context, 10, CyberGlassTheme.secondary)
             setPadding(dp2px(8), dp2px(8), dp2px(8), dp2px(8))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -128,13 +115,13 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
         val thoughtBadge = TextView(context).apply {
             text = "🧠 模型推理思考流:"
             textSize = 10f
-            setTextColor(Color.parseColor("#B388FF"))
+            setTextColor(CyberGlassTheme.secondary)
         }
 
         thoughtTv = TextView(context).apply {
             text = "等待分析指令..."
             textSize = 11f
-            setTextColor(Color.parseColor("#EDE7F6"))
+            setTextColor(CyberGlassTheme.textMain)
             maxLines = 4
         }
 
@@ -157,11 +144,8 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
             text = "⏸️ 挂起暂停"
             textSize = 11f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(6).toFloat()
-                setColor(Color.parseColor("#3F51B5"))
-            }
+            setTextColor(Color.parseColor("#07101E"))
+            background = CyberGlassTheme.primaryButton(context, 8)
             setPadding(dp2px(12), dp2px(6), dp2px(12), dp2px(6))
             setOnClickListener { onPauseResumeClicked?.invoke() }
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -178,17 +162,14 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
             ).apply {
                 topMargin = dp2px(8)
             }
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(6).toFloat()
-                setColor(Color.parseColor("#0F0F12"))
-            }
+            background = CyberGlassTheme.inputSurface(context, 8)
             setPadding(dp2px(6), dp2px(6), dp2px(6), dp2px(6))
         }
 
         logTv = TextView(context).apply {
             textSize = 10f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#B0BEC5"))
+            setTextColor(CyberGlassTheme.textSub)
         }
 
         logScrollView.addView(logTv)
@@ -211,7 +192,8 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
         pauseResumeBtn.text = if (state.isPaused) "▶️ 恢复执行" else "⏸️ 挂起暂停"
         pauseResumeBtn.background = GradientDrawable().apply {
             cornerRadius = dp2px(6).toFloat()
-            setColor(if (state.isPaused) Color.parseColor("#43A047") else Color.parseColor("#3F51B5"))
+            setColor(if (state.isPaused) CyberGlassTheme.success else CyberGlassTheme.primary)
+            setStroke(dp2px(1), CyberGlassTheme.textMain)
         }
 
         // 刷新终端日志
@@ -226,11 +208,11 @@ class ConsoleDashboardView(context: Context) : FrameLayout(context) {
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp2px(6).toFloat()
-                setColor(Color.parseColor(bgHex))
-            }
+            background = CyberGlassTheme.pill(
+                context,
+                if (bgHex == "#8C2626") CyberGlassTheme.errorSoft else CyberGlassTheme.surfaceSoft,
+                if (bgHex == "#8C2626") CyberGlassTheme.error else CyberGlassTheme.primary
+            )
             val sz = dp2px(26)
             layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
                 marginStart = dp2px(6)

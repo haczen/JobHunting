@@ -56,6 +56,7 @@ import com.lulu.agent.ui.knowledge.KnowledgeBaseActivity
 import com.lulu.agent.ui.resume.ResumeTailorActivity
 import com.lulu.agent.ui.settings.ApiKeyConfigActivity
 import com.lulu.agent.ui.settings.ResumeEditorActivity
+import com.lulu.agent.ui.theme.CyberGlassTheme
 import com.lulu.agent.ui.update.AppUpdateChecker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -98,19 +99,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var deliveryCountTv: TextView
     private lateinit var brokenCountTv: TextView
 
-    private val colorBackground = Color.parseColor("#F3F6FC")
-    private val colorSurface = Color.WHITE
-    private val colorSurfaceSoft = Color.parseColor("#FBFCFF")
-    private val colorStroke = Color.parseColor("#E9EDF5")
-    private val colorPrimary = Color.parseColor("#0A84FF")
-    private val colorPrimaryDark = Color.parseColor("#075CC7")
-    private val colorPrimarySoft = Color.parseColor("#EAF3FF")
-    private val colorTextMain = Color.parseColor("#111827")
-    private val colorTextSub = Color.parseColor("#64748B")
-    private val colorTextMuted = Color.parseColor("#94A3B8")
-    private val colorSuccess = Color.parseColor("#34C759")
-    private val colorSuccessSoft = Color.parseColor("#ECFAF0")
-    private val colorWarning = Color.parseColor("#FF9F0A")
+    private val colorBackground = CyberGlassTheme.background
+    private val colorSurface = CyberGlassTheme.surface
+    private val colorSurfaceSoft = CyberGlassTheme.surfaceSoft
+    private val colorStroke = CyberGlassTheme.border
+    private val colorPrimary = CyberGlassTheme.primary
+    private val colorPrimaryDark = CyberGlassTheme.primaryStrong
+    private val colorPrimarySoft = CyberGlassTheme.primarySoft
+    private val colorTextMain = CyberGlassTheme.textMain
+    private val colorTextSub = CyberGlassTheme.textSub
+    private val colorTextMuted = CyberGlassTheme.textMuted
+    private val colorSuccess = CyberGlassTheme.success
+    private val colorSuccessSoft = CyberGlassTheme.successSoft
+    private val colorWarning = CyberGlassTheme.warning
 
     private var awaitingInstallPermission = false
     private var pendingInstallFile: File? = null
@@ -123,9 +124,7 @@ class MainActivity : AppCompatActivity() {
         pendingInstallFile = savedInstanceState?.getString(STATE_PENDING_INSTALL_PATH)?.let(::File)
         awaitingInstallPermission = savedInstanceState?.getBoolean(STATE_AWAITING_INSTALL_PERMISSION) == true
         supportActionBar?.hide()
-        window.statusBarColor = colorBackground
-        window.navigationBarColor = colorSurface
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        CyberGlassTheme.applySystemBars(this)
         setContentView(buildContentView())
         registerStatusReceiver()
     }
@@ -158,7 +157,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildContentView(): View {
         val root = RelativeLayout(this).apply {
-            setBackgroundColor(colorBackground)
+            background = CyberGlassTheme.screenBackground(this@MainActivity)
             layoutParams = ViewGroup.LayoutParams(-1, -1)
         }
         root.addView(GlassAmbientView(this), RelativeLayout.LayoutParams(-1, -1))
@@ -232,37 +231,7 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            wordmarkRow.addView(object : TextView(this@MainActivity) {
-                init {
-                    text = "职猎"
-                    textSize = 39f
-                    letterSpacing = 0.025f
-                    typeface = ResourcesCompat.getFont(this@MainActivity, R.font.mashan_zheng)
-                        ?: Typeface.create("cursive", Typeface.BOLD)
-                    setTextColor(Color.WHITE)
-                    setShadowLayer(dp2px(5).toFloat(), 0f, dp2px(2).toFloat(), Color.argb(46, 35, 91, 185))
-                    includeFontPadding = true
-                }
-
-                override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
-                    super.onSizeChanged(width, height, oldWidth, oldHeight)
-                    if (width > 0) {
-                        paint.shader = LinearGradient(
-                            0f,
-                            0f,
-                            width.toFloat(),
-                            height.toFloat(),
-                            intArrayOf(
-                                Color.parseColor("#315EBB"),
-                                Color.parseColor("#438AFF"),
-                                Color.parseColor("#9C69D8")
-                            ),
-                            null,
-                            Shader.TileMode.CLAMP
-                        )
-                    }
-                }
-            })
+            wordmarkRow.addView(createWordmark())
             wordmarkRow.addView(BrandSparkView(this@MainActivity), LinearLayout.LayoutParams(dp2px(18), dp2px(22)).apply {
                 marginStart = dp2px(3)
                 bottomMargin = dp2px(10)
@@ -291,19 +260,79 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun createWordmark(): FrameLayout {
+        val calligraphy = ResourcesCompat.getFont(this, R.font.mashan_zheng)
+            ?: Typeface.create("cursive", Typeface.BOLD)
+        return FrameLayout(this).apply {
+            contentDescription = "职猎"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            listOf(
+                Triple(dp2px(4), dp2px(7), Color.parseColor("#14244D")),
+                Triple(dp2px(3), dp2px(5), Color.parseColor("#173B71")),
+                Triple(dp2px(2), dp2px(3), Color.parseColor("#365298")),
+                Triple(dp2px(1), dp2px(1), Color.parseColor("#7356B1"))
+            ).forEach { (offsetX, offsetY, shade) ->
+                addView(TextView(this@MainActivity).apply {
+                    text = "职猎"
+                    textSize = 41f
+                    letterSpacing = 0.025f
+                    typeface = calligraphy
+                    setTextColor(shade)
+                    setShadowLayer(dp2px(5).toFloat(), dp2px(1).toFloat(), dp2px(2).toFloat(), shade)
+                    includeFontPadding = true
+                    translationX = offsetX.toFloat()
+                    translationY = offsetY.toFloat()
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    layoutParams = FrameLayout.LayoutParams(-2, -2)
+                })
+            }
+            addView(object : TextView(this@MainActivity) {
+                init {
+                    text = "职猎"
+                    textSize = 41f
+                    letterSpacing = 0.025f
+                    typeface = calligraphy
+                    setTextColor(Color.WHITE)
+                    setShadowLayer(dp2px(10).toFloat(), 0f, 0f, Color.argb(150, 43, 211, 255))
+                    includeFontPadding = true
+                    layoutParams = FrameLayout.LayoutParams(-2, -2)
+                }
+
+                override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+                    super.onSizeChanged(width, height, oldWidth, oldHeight)
+                    if (width > 0) {
+                        paint.shader = LinearGradient(
+                            0f,
+                            0f,
+                            width.toFloat(),
+                            height.toFloat(),
+                            intArrayOf(
+                                Color.parseColor("#85F2FF"),
+                                Color.parseColor("#D8C6FF"),
+                                Color.parseColor("#A87BFF")
+                            ),
+                            null,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                }
+            })
+        }
+    }
+
     private fun createHeroCard(): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
-                    Color.argb(242, 255, 255, 255),
-                    Color.argb(222, 239, 247, 255),
-                    Color.argb(232, 255, 255, 255)
+                    Color.argb(248, 26, 49, 78),
+                    Color.argb(244, 14, 26, 48),
+                    Color.argb(246, 27, 24, 54)
                 )
             ).apply {
                 cornerRadius = dp2px(26).toFloat()
-                setStroke(dp2px(1), Color.argb(232, 255, 255, 255))
+                setStroke(dp2px(1), Color.argb(170, 90, 220, 255))
             }
             elevation = dp2px(12).toFloat()
             setPadding(dp2px(20), dp2px(20), dp2px(20), dp2px(20))
@@ -340,7 +369,7 @@ class MainActivity : AppCompatActivity() {
         val statePill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundedDrawable(Color.argb(176, 255, 255, 255), 16, Color.argb(218, 255, 255, 255))
+            background = roundedDrawable(Color.argb(210, 18, 36, 58), 16, Color.argb(160, 98, 231, 255))
             setPadding(dp2px(10), dp2px(7), dp2px(12), dp2px(7))
         }
         val dot = View(this).apply {
@@ -1306,23 +1335,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun glassDrawable(radiusDp: Int): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.argb(236, 255, 255, 255), Color.argb(218, 248, 251, 255))
-        ).apply {
-            cornerRadius = dp2px(radiusDp).toFloat()
-            setStroke(dp2px(1), Color.argb(224, 255, 255, 255))
-        }
+        return CyberGlassTheme.glassPanel(this, radiusDp)
     }
 
     private fun primaryActionDrawable(): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#329AFF"), colorPrimary, Color.parseColor("#3572ED"))
-        ).apply {
-            cornerRadius = dp2px(17).toFloat()
-            setStroke(dp2px(1), Color.argb(90, 255, 255, 255))
-        }
+        return CyberGlassTheme.primaryButton(this, 17)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -1431,7 +1448,7 @@ class MainActivity : AppCompatActivity() {
             if (width > 0) {
                 gradient = LinearGradient(
                     0f, 0f, width.toFloat(), 0f,
-                    intArrayOf(colorPrimary, Color.parseColor("#538DFF"), Color.parseColor("#9A7CEB")),
+                    intArrayOf(colorPrimary, Color.parseColor("#6A9BFF"), CyberGlassTheme.secondary),
                     null, Shader.TileMode.CLAMP
                 )
             }
@@ -1444,11 +1461,11 @@ class MainActivity : AppCompatActivity() {
             track.set(inset, inset, width - inset, height - inset)
             paint.shader = null
             paint.style = Paint.Style.FILL
-            paint.color = Color.parseColor("#D6E3F5")
+            paint.color = Color.parseColor("#17263E")
             canvas.drawRoundRect(track, radius, radius, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = inset * 2
-            paint.color = Color.parseColor("#B9CFEC")
+            paint.color = Color.parseColor("#3E5875")
             canvas.drawRoundRect(track, radius, radius, paint)
             paint.style = Paint.Style.FILL
             if (displayedProgress > 0f) {
@@ -1480,9 +1497,9 @@ class MainActivity : AppCompatActivity() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            drawGlow(canvas, width * 0.96f, height * 0.12f, width * 0.58f, Color.argb(78, 91, 168, 255))
-            drawGlow(canvas, width * 0.05f, height * 0.55f, width * 0.72f, Color.argb(52, 139, 194, 255))
-            drawGlow(canvas, width * 0.9f, height * 0.84f, width * 0.52f, Color.argb(43, 175, 205, 255))
+            drawGlow(canvas, width * 0.96f, height * 0.12f, width * 0.58f, Color.argb(42, 50, 220, 255))
+            drawGlow(canvas, width * 0.05f, height * 0.55f, width * 0.72f, Color.argb(34, 137, 95, 255))
+            drawGlow(canvas, width * 0.9f, height * 0.84f, width * 0.52f, Color.argb(28, 73, 126, 255))
         }
 
         private fun drawGlow(canvas: Canvas, centerX: Float, centerY: Float, radius: Float, color: Int) {

@@ -1,7 +1,6 @@
 ﻿package com.lulu.agent.ui.dashboard
 
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -21,6 +20,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.lulu.agent.data.local.AppDatabase
 import com.lulu.agent.data.local.entity.JobEntity
+import com.lulu.agent.ui.theme.CyberGlassTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,24 +43,22 @@ class HistoryRecordActivity : AppCompatActivity() {
     private val adapter = HistoryAdapter(records)
     private var currentQuery: String = ""
 
-    private val colorBg = Color.parseColor("#F5F7FA")
-    private val colorCard = Color.WHITE
-    private val colorCardStroke = Color.parseColor("#F0F2F5")
-    private val colorPrimary = Color.parseColor("#4F46E5")
-    private val colorTextMain = Color.parseColor("#0F172A")
-    private val colorTextSub = Color.parseColor("#94A3B8")
-    private val colorThoughtBg = Color.parseColor("#F1F5F9")
+    private val colorBg = CyberGlassTheme.background
+    private val colorPrimary = CyberGlassTheme.primary
+    private val colorTextMain = CyberGlassTheme.textMain
+    private val colorTextSub = CyberGlassTheme.textSub
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
+        CyberGlassTheme.applySystemBars(this)
         setContentView(buildContentView())
         loadData()
     }
 
     private fun buildContentView(): View {
         val root = RelativeLayout(this).apply {
-            setBackgroundColor(colorBg)
+            background = CyberGlassTheme.screenBackground(this@HistoryRecordActivity)
             isFocusable = true
             isFocusableInTouchMode = true
             layoutParams = ViewGroup.LayoutParams(
@@ -131,18 +129,14 @@ class HistoryRecordActivity : AppCompatActivity() {
     private fun createSearchBar(): View {
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(colorBg)
+            background = null
             setPadding(dp2px(16), dp2px(2), dp2px(16), dp2px(8))
         }
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(12).toFloat()
-                setColor(colorCard)
-                setStroke(dp2px(1), colorCardStroke)
-            }
+            background = CyberGlassTheme.inputSurface(this@HistoryRecordActivity, 14)
             setPadding(dp2px(12), dp2px(8), dp2px(10), dp2px(8))
         }
 
@@ -197,7 +191,7 @@ class HistoryRecordActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp2px(16), dp2px(12), dp2px(20), dp2px(10))
-            setBackgroundColor(colorBg)
+            background = null
 
             val backBtn = TextView(this@HistoryRecordActivity).apply {
                 text = "‹"
@@ -309,11 +303,7 @@ class HistoryRecordActivity : AppCompatActivity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
             val card = LinearLayout(parent.context).apply {
                 orientation = LinearLayout.VERTICAL
-                background = GradientDrawable().apply {
-                    cornerRadius = dp2px(16).toFloat()
-                    setColor(colorCard)
-                    setStroke(dp2px(1), colorCardStroke)
-                }
+                background = CyberGlassTheme.glassPanel(parent.context, 16)
                 val p = dp2px(16)
                 setPadding(p, p, p, p)
                 layoutParams = RecyclerView.LayoutParams(
@@ -323,6 +313,7 @@ class HistoryRecordActivity : AppCompatActivity() {
                     val m = dp2px(10)
                     setMargins(dp2px(16), dp2px(5), dp2px(16), m)
                 }
+                CyberGlassTheme.addPressFeedback(this)
             }
 
             val row1 = LinearLayout(parent.context).apply {
@@ -378,10 +369,7 @@ class HistoryRecordActivity : AppCompatActivity() {
 
             val bubble = LinearLayout(parent.context).apply {
                 orientation = LinearLayout.VERTICAL
-                background = GradientDrawable().apply {
-                    cornerRadius = dp2px(10).toFloat()
-                    setColor(colorThoughtBg)
-                }
+                background = CyberGlassTheme.glassPanel(parent.context, 10, CyberGlassTheme.secondary)
                 val bp = dp2px(10)
                 setPadding(bp, bp, bp, bp)
                 layoutParams = LinearLayout.LayoutParams(
@@ -393,7 +381,7 @@ class HistoryRecordActivity : AppCompatActivity() {
             val reason = TextView(parent.context).apply {
                 tag = "reason"
                 textSize = 12f
-                setTextColor(Color.parseColor("#4E5969"))
+                setTextColor(CyberGlassTheme.textSub)
                 setLineSpacing(dp2px(2).toFloat(), 1.0f)
                 maxLines = 4
                 includeFontPadding = false
@@ -442,7 +430,7 @@ class HistoryRecordActivity : AppCompatActivity() {
             // 🌟 核心状态标签渲染（支持熔断与深入沟通）
             if (item.isChatClosed) {
                 holder.statusChip.text = "已熔断回绝 ⛔"
-                holder.statusChip.setTextColor(Color.parseColor("#E05244"))
+                holder.statusChip.setTextColor(CyberGlassTheme.error)
                 holder.statusChip.background = getPillDrawable("#FEECE8")
                 val reason = item.evalReason.ifBlank { "触发求职底线熔断" }
                 holder.reasonTv.text = "🚨 职猎熔断：$reason"
@@ -450,49 +438,49 @@ class HistoryRecordActivity : AppCompatActivity() {
                 when (item.status) {
                     JobEntity.STATUS_CHATTING -> {
                         holder.statusChip.text = "深入沟通中 💬"
-                        holder.statusChip.setTextColor(Color.parseColor("#009688"))
+                        holder.statusChip.setTextColor(CyberGlassTheme.success)
                         holder.statusChip.background = getPillDrawable("#E0F2F1")
                         val cleanReason = item.evalReason.ifBlank { "正在与招聘方多轮交流中..." }
                         holder.reasonTv.text = " 职猎跟进：$cleanReason"
                     }
                     JobEntity.STATUS_DELIVERED -> {
                         holder.statusChip.text = "已投递 ✨"
-                        holder.statusChip.setTextColor(Color.parseColor("#2BA471"))
+                        holder.statusChip.setTextColor(CyberGlassTheme.success)
                         holder.statusChip.background = getPillDrawable("#EBF6F1")
                         val cleanReason = item.evalReason.ifBlank { "已完成破冰打招呼与简历投递" }
                         holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     JobEntity.STATUS_COMMUNICATED -> {
                         holder.statusChip.text = "已打招呼 💬"
-                        holder.statusChip.setTextColor(Color.parseColor("#4F46E5"))
+                        holder.statusChip.setTextColor(CyberGlassTheme.primary)
                         holder.statusChip.background = getPillDrawable("#EEF2FF")
                         val cleanReason = item.evalReason.ifBlank { "已成功发起破冰问候" }
                         holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     JobEntity.STATUS_EVALUATED -> {
                         holder.statusChip.text = "契合度高 🎯"
-                        holder.statusChip.setTextColor(Color.parseColor("#2E7BE6"))
+                        holder.statusChip.setTextColor(CyberGlassTheme.primary)
                         holder.statusChip.background = getPillDrawable("#EDF4FE")
                         val cleanReason = item.evalReason.ifBlank { "模型研判契合度高" }
                         holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     JobEntity.STATUS_REJECTED -> {
                         holder.statusChip.text = "已跳过"
-                        holder.statusChip.setTextColor(Color.parseColor("#E05244"))
+                        holder.statusChip.setTextColor(CyberGlassTheme.error)
                         holder.statusChip.background = getPillDrawable("#FEECE8")
                         val cleanReason = item.evalReason.ifBlank { "岗位评估未达标" }
                         holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     JobEntity.STATUS_FILTERED_OUT -> {
                         holder.statusChip.text = "规则过滤"
-                        holder.statusChip.setTextColor(Color.parseColor("#E05244"))
+                        holder.statusChip.setTextColor(CyberGlassTheme.error)
                         holder.statusChip.background = getPillDrawable("#FEECE8")
                         val cleanReason = item.evalReason.ifBlank { "命中本地过滤规则" }
                         holder.reasonTv.text = " 职猎评语：$cleanReason"
                     }
                     else -> {
                         holder.statusChip.text = item.status
-                        holder.statusChip.setTextColor(Color.parseColor("#94A3B8"))
+                        holder.statusChip.setTextColor(CyberGlassTheme.textMuted)
                         holder.statusChip.background = getPillDrawable("#F0F2F5")
                         holder.reasonTv.text = " 职猎评语：${item.evalReason.ifBlank { "正在分析岗位..." }}"
                     }
@@ -502,11 +490,11 @@ class HistoryRecordActivity : AppCompatActivity() {
             val matchThreshold = com.lulu.agent.data.pref.AppSettings.getInstance(this@HistoryRecordActivity).getMatchThreshold()
             if (item.matchScore >= matchThreshold) {
                 holder.scoreTv.text = "契合度: ${item.matchScore}分"
-                holder.scoreTv.setTextColor(Color.parseColor("#2BA471"))
+                holder.scoreTv.setTextColor(CyberGlassTheme.success)
                 holder.scoreTv.background = getPillDrawable("#EBF6F1")
             } else if (item.matchScore in 0 until matchThreshold) {
                 holder.scoreTv.text = "契合度: ${item.matchScore}分"
-                holder.scoreTv.setTextColor(Color.parseColor("#94A3B8"))
+                holder.scoreTv.setTextColor(CyberGlassTheme.textMuted)
                 holder.scoreTv.background = getPillDrawable("#F0F2F5")
             } else {
                 holder.scoreTv.text = "契合度: --"
@@ -527,10 +515,10 @@ class HistoryRecordActivity : AppCompatActivity() {
         override fun getItemCount(): Int = dataList.size
 
         private fun getPillDrawable(bgHex: String): GradientDrawable {
-            return GradientDrawable().apply {
-                cornerRadius = dp2px(100).toFloat()
-                setColor(Color.parseColor(bgHex))
-            }
+            return CyberGlassTheme.pill(
+                this@HistoryRecordActivity,
+                CyberGlassTheme.legacyPillColor(bgHex)
+            )
         }
     }
 

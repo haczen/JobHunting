@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.lulu.agent.data.pref.AppSettings
 import com.lulu.agent.data.pref.EncryptedDataStore
 import com.lulu.agent.data.repository.ConfigRepository
+import com.lulu.agent.ui.theme.CyberGlassTheme
 
 /**
  * 求职者核心简历与背景知识库编辑器 (Markdown 格式 · 职猎治愈温润风)
@@ -25,18 +26,15 @@ class ResumeEditorActivity : AppCompatActivity() {
     private lateinit var resumeEdit: EditText
 
     // 🌟 职猎统一治愈系色盘
-    private val colorBg = Color.parseColor("#F5F7FA")
-    private val colorCard = Color.WHITE
-    private val colorCardStroke = Color.parseColor("#F0F2F5")
-    private val colorPrimary = Color.parseColor("#4F46E5")       // 职猎治愈暖杏橙
-    private val colorPrimarySoft = Color.parseColor("#EEF2FF")   // 极淡微桃粉
-    private val colorTextMain = Color.parseColor("#0F172A")      // 高阶石板黑
-    private val colorTextSub = Color.parseColor("#94A3B8")       // 优雅次级灰
-    private val colorInputBg = Color.parseColor("#F1F5F9")       // 输入框浅底色
+    private val colorPrimary = CyberGlassTheme.primary
+    private val colorPrimarySoft = CyberGlassTheme.primarySoft
+    private val colorTextMain = CyberGlassTheme.textMain
+    private val colorTextSub = CyberGlassTheme.textSub
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide() // 隐藏安卓原生 ActionBar
+        CyberGlassTheme.applySystemBars(this)
         configRepository = ConfigRepository(
             EncryptedDataStore.getInstance(this),
             AppSettings.getInstance(this)
@@ -48,7 +46,7 @@ class ResumeEditorActivity : AppCompatActivity() {
     private fun buildUi() {
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(colorBg)
+            background = CyberGlassTheme.screenBackground(this@ResumeEditorActivity)
         }
 
         // 1. 顶部自定义温润标题栏
@@ -100,16 +98,14 @@ class ResumeEditorActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             includeFontPadding = false
             setTextColor(colorPrimary)
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(12).toFloat()
-                setColor(colorPrimarySoft)
-            }
+            background = CyberGlassTheme.pill(this@ResumeEditorActivity, colorPrimarySoft)
             val bp = dp2px(11)
             setPadding(bp, bp, bp, bp)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp2px(10)
             }
             setOnClickListener { insertTemplate() }
+            CyberGlassTheme.addPressFeedback(this)
         }
 
         val saveBtn = TextView(this).apply {
@@ -118,15 +114,13 @@ class ResumeEditorActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(12).toFloat()
-                setColor(colorPrimary)
-            }
+            setTextColor(Color.parseColor("#07101E"))
+            background = CyberGlassTheme.primaryButton(this@ResumeEditorActivity, 12)
             val bp = dp2px(11)
             setPadding(bp, bp, bp, bp)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener { saveResume() }
+            CyberGlassTheme.addPressFeedback(this)
         }
 
         btnRow.addView(templateBtn)
@@ -153,10 +147,7 @@ class ResumeEditorActivity : AppCompatActivity() {
             setTextColor(colorTextMain)
             gravity = Gravity.TOP or Gravity.START
             minLines = 18
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(10).toFloat()
-                setColor(colorInputBg)
-            }
+            background = CyberGlassTheme.inputSurface(this@ResumeEditorActivity, 12)
             val pad = dp2px(12)
             setPadding(pad, pad, pad, pad)
             layoutParams = LinearLayout.LayoutParams(
@@ -177,7 +168,7 @@ class ResumeEditorActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp2px(16), dp2px(12), dp2px(20), dp2px(10))
-            setBackgroundColor(colorBg)
+            background = null
 
             val backBtn = TextView(this@ResumeEditorActivity).apply {
                 text = "‹"
@@ -258,12 +249,7 @@ class ResumeEditorActivity : AppCompatActivity() {
     }
 
     private fun createCardDrawable(): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp2px(16).toFloat()
-            setColor(colorCard)
-            setStroke(dp2px(1), colorCardStroke)
-        }
+        return CyberGlassTheme.glassPanel(this, 16)
     }
 
     private fun dp2px(dp: Int): Int {

@@ -9,6 +9,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.lulu.agent.floating.state.HUDUiState
+import com.lulu.agent.ui.theme.CyberGlassTheme
 import kotlin.math.abs
 
 /**
@@ -30,13 +31,7 @@ class CapsuleView(context: Context) : FrameLayout(context) {
     private var isDragging = false
 
     init {
-        // 胶囊背景：半透明圆角黑色磨砂
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 100f
-            setColor(Color.parseColor("#D918181C"))
-            setStroke(2, Color.parseColor("#4DFFFFFF"))
-        }
+        background = CyberGlassTheme.glassPanel(context, 100, CyberGlassTheme.primary)
 
         val paddingHorizontal = dp2px(12)
         val paddingVertical = dp2px(6)
@@ -55,14 +50,14 @@ class CapsuleView(context: Context) : FrameLayout(context) {
             }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#4CAF50"))
+            setColor(CyberGlassTheme.success)
             }
         }
 
         titleTv = TextView(context).apply {
-            text = "BossAgent"
+            text = "职猎"
             textSize = 12f
-            setTextColor(Color.WHITE)
+            setTextColor(CyberGlassTheme.textMain)
             isSingleLine = true
         }
 

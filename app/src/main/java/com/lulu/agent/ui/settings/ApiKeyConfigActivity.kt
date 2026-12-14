@@ -34,6 +34,7 @@ import com.lulu.agent.llm.config.ApiProtocol
 import com.lulu.agent.llm.config.LlmConfig
 import com.lulu.agent.llm.limiter.TokenUsageTracker
 import com.lulu.agent.llm.prompt.PromptManager
+import com.lulu.agent.ui.theme.CyberGlassTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,24 +66,22 @@ class ApiKeyConfigActivity : AppCompatActivity() {
     private val testStatusPrefs by lazy { getSharedPreferences("llm_test_record", Context.MODE_PRIVATE) }
 
     // 规范视觉色盘
-    private val colorBg = Color.parseColor("#F5F7FA")
-    private val colorCard = Color.WHITE
-    private val colorCardStroke = Color.parseColor("#E2E8F0")
-    private val colorPrimary = Color.parseColor("#4F46E5")         // 职猎暖杏橙
-    private val colorPrimaryDark = Color.parseColor("#4338CA")     // 高对比深橙
-    private val colorPrimarySoft = Color.parseColor("#EEF2FF")     // 极淡微桃粉
-    private val colorTextMain = Color.parseColor("#0F172A")        // 高阶石板黑
-    private val colorTextSub = Color.parseColor("#475569")         // 次级深灰
-    private val colorTextTip = Color.parseColor("#94A3B8")         // 浅灰说明
-    private val colorSuccess = Color.parseColor("#2BA471")         // 成功绿
-    private val colorSuccessSoft = Color.parseColor("#EBF6F1")
-    private val colorError = Color.parseColor("#E05244")           // 警戒红
-    private val colorErrorSoft = Color.parseColor("#FEECE8")
-    private val colorInputBg = Color.parseColor("#F1F5F9")         // 输入框底色
+    private val colorPrimary = CyberGlassTheme.primary
+    private val colorPrimaryDark = CyberGlassTheme.primaryStrong
+    private val colorPrimarySoft = CyberGlassTheme.primarySoft
+    private val colorTextMain = CyberGlassTheme.textMain
+    private val colorTextSub = CyberGlassTheme.textSub
+    private val colorTextTip = CyberGlassTheme.textMuted
+    private val colorSuccess = CyberGlassTheme.success
+    private val colorSuccessSoft = CyberGlassTheme.successSoft
+    private val colorError = CyberGlassTheme.error
+    private val colorErrorSoft = CyberGlassTheme.errorSoft
+    private val colorInputBg = CyberGlassTheme.insetSurface
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
+        CyberGlassTheme.applySystemBars(this)
         initDependencies()
         buildUi()
         loadCurrentKey()
@@ -140,11 +139,18 @@ class ApiKeyConfigActivity : AppCompatActivity() {
                         Toast.makeText(this@ApiKeyConfigActivity, "未获取到模型", Toast.LENGTH_SHORT).show()
                         return@fold
                     }
-                    AlertDialog.Builder(this@ApiKeyConfigActivity)
+                    val dialog = AlertDialog.Builder(this@ApiKeyConfigActivity)
                         .setTitle("选择模型（共 ${models.size} 个）")
                         .setItems(models.toTypedArray()) { _, which -> modelInput.setText(models[which]) }
                         .setNegativeButton("取消", null)
-                        .show()
+                        .create()
+                    dialog.setOnShowListener {
+                        dialog.window?.setBackgroundDrawable(
+                            CyberGlassTheme.glassPanel(this@ApiKeyConfigActivity, 20, CyberGlassTheme.secondary)
+                        )
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(CyberGlassTheme.textSub)
+                    }
+                    dialog.show()
                 },
                 onFailure = { error ->
                     Toast.makeText(
@@ -159,7 +165,7 @@ class ApiKeyConfigActivity : AppCompatActivity() {
     private fun buildUi() {
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(colorBg)
+            background = CyberGlassTheme.screenBackground(this@ApiKeyConfigActivity)
         }
 
         // 1. 顶部标题栏
@@ -208,11 +214,7 @@ class ApiKeyConfigActivity : AppCompatActivity() {
             typeface = Typeface.MONOSPACE
             setTextColor(colorTextMain)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(10).toFloat()
-                setColor(colorInputBg)
-                setStroke(dp2px(1), Color.parseColor("#E5E8EC"))
-            }
+            background = CyberGlassTheme.inputSurface(this@ApiKeyConfigActivity, 10)
             val ep = dp2px(12)
             setPadding(ep, ep, ep, ep)
             layoutParams = LinearLayout.LayoutParams(
@@ -241,6 +243,8 @@ class ApiKeyConfigActivity : AppCompatActivity() {
         protocolInput = Spinner(this).apply {
             adapter = ArrayAdapter(this@ApiKeyConfigActivity, android.R.layout.simple_spinner_dropdown_item,
                 ApiProtocol.entries.map { it.label })
+            background = CyberGlassTheme.inputSurface(this@ApiKeyConfigActivity, 10)
+            setPadding(dp2px(10), dp2px(4), dp2px(10), dp2px(4))
         }
         advancedContainer.addView(protocolInput)
 
@@ -250,8 +254,10 @@ class ApiKeyConfigActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(colorPrimary)
+            background = CyberGlassTheme.pill(this@ApiKeyConfigActivity, colorPrimarySoft)
             setPadding(dp2px(10), dp2px(8), dp2px(10), dp2px(8))
             setOnClickListener { fetchModels() }
+            CyberGlassTheme.addPressFeedback(this)
         }
         advancedContainer.addView(fetchModelsBtn)
 
@@ -264,12 +270,7 @@ class ApiKeyConfigActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             includeFontPadding = false
             setTextColor(colorTextSub)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp2px(8).toFloat()
-                setColor(colorInputBg)
-                setStroke(dp2px(1), Color.parseColor("#E5E8EC"))
-            }
+            background = CyberGlassTheme.inputSurface(this@ApiKeyConfigActivity, 10)
             val vPad = dp2px(9)
             val hPad = dp2px(12)
             setPadding(hPad, vPad, hPad, vPad)
@@ -285,6 +286,7 @@ class ApiKeyConfigActivity : AppCompatActivity() {
                 advancedContainer.visibility = if (willShow) View.VISIBLE else View.GONE
                 updateToggleBtnStyle(willShow)
             }
+            CyberGlassTheme.addPressFeedback(this)
         }
         inputCard.addView(toggleAdvancedBtn)
         inputCard.addView(advancedContainer)
@@ -299,12 +301,12 @@ class ApiKeyConfigActivity : AppCompatActivity() {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(colorPrimaryDark)
+            setTextColor(colorPrimary)
             includeFontPadding = false
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp2px(10).toFloat()
-                setColor(Color.WHITE)
+                setColor(colorInputBg)
                 setStroke(dp2px(1.5f), colorPrimary)
             }
             val bp = dp2px(11)
@@ -314,6 +316,7 @@ class ApiKeyConfigActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp2px(14) }
             setOnClickListener { performPingTest() }
+            CyberGlassTheme.addPressFeedback(this)
         }
         pingButton = pingBtn
         inputCard.addView(pingBtn)
@@ -326,12 +329,9 @@ class ApiKeyConfigActivity : AppCompatActivity() {
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#07101E"))
             includeFontPadding = false
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(12).toFloat()
-                setColor(colorPrimary)
-            }
+            background = CyberGlassTheme.primaryButton(this@ApiKeyConfigActivity, 12)
             val bp = dp2px(13)
             setPadding(bp, bp, bp, bp)
             layoutParams = LinearLayout.LayoutParams(
@@ -339,6 +339,7 @@ class ApiKeyConfigActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp2px(16) }
             setOnClickListener { saveKey() }
+            CyberGlassTheme.addPressFeedback(this)
         }
         container.addView(saveBtn)
 
@@ -368,21 +369,11 @@ class ApiKeyConfigActivity : AppCompatActivity() {
         if (isExpanded) {
             toggleAdvancedBtn.text = "收起高级设置 ⌃"
             toggleAdvancedBtn.setTextColor(colorPrimaryDark)
-            toggleAdvancedBtn.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp2px(8).toFloat()
-                setColor(colorPrimarySoft)
-                setStroke(dp2px(1), Color.parseColor("#F8C9BC"))
-            }
+            toggleAdvancedBtn.background = CyberGlassTheme.glassPanel(this, 10, CyberGlassTheme.secondary)
         } else {
             toggleAdvancedBtn.text = "高级设置（自定义服务商 / 模型） ⌄"
             toggleAdvancedBtn.setTextColor(colorTextSub)
-            toggleAdvancedBtn.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp2px(8).toFloat()
-                setColor(colorInputBg)
-                setStroke(dp2px(1), Color.parseColor("#E5E8EC"))
-            }
+            toggleAdvancedBtn.background = CyberGlassTheme.inputSurface(this, 10)
         }
     }
 
@@ -391,7 +382,7 @@ class ApiKeyConfigActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp2px(16), dp2px(12), dp2px(16), dp2px(12))
-            setBackgroundColor(colorBg)
+            background = null
 
             val backBtn = TextView(this@ApiKeyConfigActivity).apply {
                 text = "‹"
@@ -459,6 +450,7 @@ class ApiKeyConfigActivity : AppCompatActivity() {
                 clipboard.setPrimaryClip(clip)
                 Toast.makeText(this@ApiKeyConfigActivity, "已复制官网地址到剪贴板", Toast.LENGTH_SHORT).show()
             }
+            CyberGlassTheme.addPressFeedback(this)
         }
 
         topRow.addView(guideTitle)
@@ -581,11 +573,7 @@ class ApiKeyConfigActivity : AppCompatActivity() {
             setHintTextColor(colorTextTip)
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(10).toFloat()
-                setColor(colorInputBg)
-                setStroke(dp2px(1), Color.parseColor("#E5E8EC"))
-            }
+            background = CyberGlassTheme.inputSurface(this@ApiKeyConfigActivity, 10)
             val ep = dp2px(10)
             setPadding(ep, ep, ep, ep)
         }
@@ -691,28 +679,15 @@ class ApiKeyConfigActivity : AppCompatActivity() {
     }
 
     private fun createCardDrawable(): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp2px(14).toFloat()
-            setColor(colorCard)
-            setStroke(dp2px(1), colorCardStroke)
-        }
+        return CyberGlassTheme.glassPanel(this, 14)
     }
 
     private fun createPillDrawable(hexColor: String): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp2px(100).toFloat()
-            setColor(Color.parseColor(hexColor))
-        }
+        return CyberGlassTheme.pill(this, CyberGlassTheme.legacyPillColor(hexColor))
     }
 
     private fun createPillDrawable(intColor: Int): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp2px(100).toFloat()
-            setColor(intColor)
-        }
+        return CyberGlassTheme.pill(this, intColor)
     }
 
     private fun dp2px(dp: Int): Int {

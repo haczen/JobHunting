@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import com.lulu.agent.LuluApp
 import com.lulu.agent.data.local.entity.ChatMessageEntity
 import com.lulu.agent.data.local.entity.JobEntity
+import com.lulu.agent.ui.theme.CyberGlassTheme
 import io.noties.markwon.Markwon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,15 +39,12 @@ class JobDetailActivity : AppCompatActivity() {
         private const val TAB_CHAT = 3
     }
 
-    private val colorBg = Color.parseColor("#F5F7FA")
-    private val colorCard = Color.WHITE
-    private val colorCardStroke = Color.parseColor("#F0F2F5")
-    private val colorPrimary = Color.parseColor("#4F46E5")
-    private val colorPrimarySoft = Color.parseColor("#EEF2FF")
-    private val colorTextMain = Color.parseColor("#0F172A")
-    private val colorTextSub = Color.parseColor("#94A3B8")
-    private val colorThoughtBg = Color.parseColor("#F1F5F9")
-    private val colorError = Color.parseColor("#E05244")
+    private val colorBg = CyberGlassTheme.background
+    private val colorPrimary = CyberGlassTheme.primary
+    private val colorPrimarySoft = CyberGlassTheme.primarySoft
+    private val colorTextMain = CyberGlassTheme.textMain
+    private val colorTextSub = CyberGlassTheme.textSub
+    private val colorError = CyberGlassTheme.error
 
     private lateinit var titleTv: TextView
     private lateinit var salaryTv: TextView
@@ -87,6 +85,7 @@ class JobDetailActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
+        CyberGlassTheme.applySystemBars(this)
         setContentView(buildUi())
 
         val jobId = intent.getStringExtra(EXTRA_JOB_ID).orEmpty()
@@ -101,7 +100,7 @@ class JobDetailActivity : AppCompatActivity() {
     private fun buildUi(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(colorBg)
+            background = CyberGlassTheme.screenBackground(this@JobDetailActivity)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -153,7 +152,7 @@ class JobDetailActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp2px(16), dp2px(12), dp2px(20), dp2px(10))
-            setBackgroundColor(colorBg)
+            background = null
 
             val backBtn = TextView(this@JobDetailActivity).apply {
                 text = "‹"
@@ -253,11 +252,7 @@ class JobDetailActivity : AppCompatActivity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(14).toFloat()
-                setColor(colorCard)
-                setStroke(dp2px(1), colorCardStroke)
-            }
+            background = CyberGlassTheme.glassPanel(this@JobDetailActivity, 14)
             setPadding(dp2px(6), dp2px(6), dp2px(6), dp2px(6))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -275,6 +270,7 @@ class JobDetailActivity : AppCompatActivity() {
                 setPadding(dp2px(4), dp2px(9), dp2px(4), dp2px(9))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener { selectTab(index, triggerAnalysis = true) }
+                CyberGlassTheme.addPressFeedback(this)
             }
             tabButtons.add(btn)
             bar.addView(btn)
@@ -321,13 +317,10 @@ class JobDetailActivity : AppCompatActivity() {
 
         evalSummaryTv = TextView(this).apply {
             textSize = 13f
-            setTextColor(Color.parseColor("#4E5969"))
+            setTextColor(CyberGlassTheme.textSub)
             setLineSpacing(dp2px(4).toFloat(), 1.0f)
             setTextIsSelectable(true)
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(10).toFloat()
-                setColor(colorThoughtBg)
-            }
+            background = CyberGlassTheme.glassPanel(this@JobDetailActivity, 10, CyberGlassTheme.secondary)
             val p = dp2px(12)
             setPadding(p, p, p, p)
             layoutParams = LinearLayout.LayoutParams(
@@ -340,10 +333,7 @@ class JobDetailActivity : AppCompatActivity() {
         suggestedGreetingContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(10).toFloat()
-                setColor(colorPrimarySoft)
-            }
+            background = CyberGlassTheme.glassPanel(this@JobDetailActivity, 10, CyberGlassTheme.primary)
             val p = dp2px(12)
             setPadding(p, p, p, p)
             layoutParams = LinearLayout.LayoutParams(
@@ -389,7 +379,7 @@ class JobDetailActivity : AppCompatActivity() {
 
         jdContentTv = TextView(this).apply {
             textSize = 13f
-            setTextColor(Color.parseColor("#4E5969"))
+            setTextColor(CyberGlassTheme.textSub)
             setLineSpacing(dp2px(4).toFloat(), 1.0f)
             setTextIsSelectable(true)
             layoutParams = LinearLayout.LayoutParams(
@@ -456,10 +446,7 @@ class JobDetailActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(colorPrimary)
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(10).toFloat()
-                setColor(colorPrimarySoft)
-            }
+            background = CyberGlassTheme.pill(this@JobDetailActivity, colorPrimarySoft)
             setPadding(dp2px(14), dp2px(8), dp2px(14), dp2px(8))
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
@@ -469,6 +456,7 @@ class JobDetailActivity : AppCompatActivity() {
             setOnClickListener {
                 currentJob?.let { startDeepAnalysis(it) }
             }
+            CyberGlassTheme.addPressFeedback(this)
         }
         card.addView(retryBtn)
 
@@ -544,10 +532,7 @@ class JobDetailActivity : AppCompatActivity() {
             btn.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             btn.setTextColor(if (selected) colorPrimary else colorTextSub)
             btn.background = if (selected) {
-                GradientDrawable().apply {
-                    cornerRadius = dp2px(10).toFloat()
-                    setColor(colorPrimarySoft)
-                }
+                CyberGlassTheme.pill(this@JobDetailActivity, colorPrimarySoft)
             } else {
                 null
             }
@@ -603,7 +588,7 @@ class JobDetailActivity : AppCompatActivity() {
 
         val (statusLabel, textColorHex, bgColorHex) = resolveStatusStyle(job)
         statusChipTv.text = statusLabel
-        statusChipTv.setTextColor(Color.parseColor(textColorHex))
+        statusChipTv.setTextColor(CyberGlassTheme.legacyTextColor(textColorHex))
         statusChipTv.background = getPillDrawable(bgColorHex)
 
         val hrInfo = listOf(job.hrName, job.hrTitle, job.hrActiveStatus)
@@ -624,7 +609,7 @@ class JobDetailActivity : AppCompatActivity() {
         val matchThreshold = com.lulu.agent.data.pref.AppSettings.getInstance(this).getMatchThreshold()
         if (job.matchScore >= matchThreshold) {
             summaryScoreTv.text = "契合度: ${job.matchScore}分"
-            summaryScoreTv.setTextColor(Color.parseColor("#2BA471"))
+            summaryScoreTv.setTextColor(CyberGlassTheme.success)
             summaryScoreTv.background = getPillDrawable("#EBF6F1")
         } else if (job.matchScore in 0 until matchThreshold) {
             summaryScoreTv.text = "契合度: ${job.matchScore}分"
@@ -669,15 +654,12 @@ class JobDetailActivity : AppCompatActivity() {
         messages.forEachIndexed { idx, msg ->
             val bubble = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                val bgHex = when (msg.senderRole) {
-                    ChatMessageEntity.ROLE_ME -> "#EEF2FF"
-                    "ME_ACTION" -> "#EBF6F1"
-                    else -> "#F1F5F9"
+                val accent = when (msg.senderRole) {
+                    ChatMessageEntity.ROLE_ME -> CyberGlassTheme.primary
+                    "ME_ACTION" -> CyberGlassTheme.success
+                    else -> CyberGlassTheme.secondary
                 }
-                background = GradientDrawable().apply {
-                    cornerRadius = dp2px(12).toFloat()
-                    setColor(Color.parseColor(bgHex))
-                }
+                background = CyberGlassTheme.glassPanel(this@JobDetailActivity, 12, accent)
                 val p = dp2px(12)
                 setPadding(p, p, p, p)
                 layoutParams = LinearLayout.LayoutParams(
@@ -704,7 +686,7 @@ class JobDetailActivity : AppCompatActivity() {
                 setTextColor(
                     when (msg.senderRole) {
                         ChatMessageEntity.ROLE_ME -> colorPrimary
-                        "ME_ACTION" -> Color.parseColor("#2BA471")
+                        "ME_ACTION" -> CyberGlassTheme.success
                         else -> colorTextMain
                     }
                 )
@@ -723,7 +705,7 @@ class JobDetailActivity : AppCompatActivity() {
             val contentTv = TextView(this).apply {
                 text = msg.messageText
                 textSize = 13f
-                setTextColor(Color.parseColor("#333842"))
+                setTextColor(CyberGlassTheme.textSub)
                 setLineSpacing(dp2px(3).toFloat(), 1.0f)
                 setTextIsSelectable(true)
                 layoutParams = LinearLayout.LayoutParams(
@@ -805,11 +787,7 @@ class JobDetailActivity : AppCompatActivity() {
     private fun createCardLayout(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp2px(16).toFloat()
-                setColor(colorCard)
-                setStroke(dp2px(1), colorCardStroke)
-            }
+            background = CyberGlassTheme.glassPanel(this@JobDetailActivity, 16)
             val p = dp2px(16)
             setPadding(p, p, p, p)
             layoutParams = LinearLayout.LayoutParams(
@@ -820,10 +798,10 @@ class JobDetailActivity : AppCompatActivity() {
     }
 
     private fun getPillDrawable(bgHex: String): GradientDrawable {
-        return GradientDrawable().apply {
-            cornerRadius = dp2px(100).toFloat()
-            setColor(Color.parseColor(bgHex))
-        }
+        return CyberGlassTheme.pill(
+            this,
+            CyberGlassTheme.legacyPillColor(bgHex)
+        )
     }
 
     private fun dp2px(dp: Int): Int {

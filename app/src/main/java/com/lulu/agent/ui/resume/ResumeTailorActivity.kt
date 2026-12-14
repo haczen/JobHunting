@@ -16,6 +16,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.lulu.agent.LuluApp
+import com.lulu.agent.ui.theme.CyberGlassTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,14 +46,14 @@ class ResumeTailorActivity : AppCompatActivity() {
 
     private var generated: String = ""
 
-    private val colorBg = Color.parseColor("#F5F7FA")
-    private val colorTextMain = Color.parseColor("#0F172A")
-    private val colorTextSub = Color.parseColor("#94A3B8")
-    private val colorPrimary = Color.parseColor("#4F46E5")
+    private val colorTextMain = CyberGlassTheme.textMain
+    private val colorTextSub = CyberGlassTheme.textSub
+    private val colorPrimary = CyberGlassTheme.primary
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
+        CyberGlassTheme.applySystemBars(this)
         buildUi()
         applyIntentExtras()
     }
@@ -72,7 +73,7 @@ class ResumeTailorActivity : AppCompatActivity() {
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(colorBg)
+            background = CyberGlassTheme.screenBackground(this@ResumeTailorActivity)
         }
 
         val topBar = LinearLayout(this).apply {
@@ -108,10 +109,11 @@ class ResumeTailorActivity : AppCompatActivity() {
             text = "生成这一版简历"
             textSize = 15f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setBackgroundColor(colorPrimary)
+            background = CyberGlassTheme.primaryButton(this@ResumeTailorActivity, 14)
+            setTextColor(Color.parseColor("#07101E"))
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setOnClickListener { generate() }
+            CyberGlassTheme.addPressFeedback(this)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -135,15 +137,19 @@ class ResumeTailorActivity : AppCompatActivity() {
             text = "复制"
             textSize = 13f
             setTextColor(colorPrimary)
+            background = CyberGlassTheme.pill(this@ResumeTailorActivity, CyberGlassTheme.primarySoft)
             setPadding(dp(4), dp(6), dp(18), dp(6))
             setOnClickListener { copyResult() }
+            CyberGlassTheme.addPressFeedback(this)
         }
         val shareBtn = TextView(this).apply {
             text = "分享"
             textSize = 13f
             setTextColor(colorPrimary)
+            background = CyberGlassTheme.pill(this@ResumeTailorActivity, CyberGlassTheme.secondarySoft, CyberGlassTheme.secondary)
             setPadding(dp(4), dp(6), dp(18), dp(6))
             setOnClickListener { shareResult() }
+            CyberGlassTheme.addPressFeedback(this)
         }
         actionRow.addView(copyBtn)
         actionRow.addView(shareBtn)
@@ -154,7 +160,7 @@ class ResumeTailorActivity : AppCompatActivity() {
             setTextColor(colorTextMain)
             setTextIsSelectable(true)
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            setBackgroundColor(Color.WHITE)
+            background = CyberGlassTheme.glassPanel(this@ResumeTailorActivity, 16, CyberGlassTheme.secondary)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -175,11 +181,16 @@ class ResumeTailorActivity : AppCompatActivity() {
         wrapper.addView(TextView(this).apply {
             text = hintText
             textSize = 12f
-            setTextColor(colorTextSub)
+            setTextColor(CyberGlassTheme.primary)
         })
         val edit = EditText(this).apply {
             hint = placeholder
             textSize = 13f
+            setTextColor(colorTextMain)
+            setHintTextColor(colorTextSub)
+            background = CyberGlassTheme.inputSurface(this@ResumeTailorActivity, 12)
+            val pad = dp(12)
+            setPadding(pad, pad, pad, pad)
             if (singleLine) maxLines = 1
             if (lines > 1) {
                 minLines = lines

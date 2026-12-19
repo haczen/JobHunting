@@ -16,7 +16,7 @@ import android.util.Log
 /** GitHub Releases version lookup and integrity-checked APK download. */
 object AppUpdateChecker {
     private const val TAG = "AppUpdateChecker"
-    private const val RELEASE_API = "https://api.github.com/repos/ooyyh/JobHunting/releases/latest"
+    private const val RELEASE_API = "https://api.github.com/repos/haczen/JobHunting/releases/latest"
     private const val APK_ASSET_NAME = "app-debug.apk"
     private const val MAX_RELEASE_JSON_BYTES = 2 * 1024 * 1024
     private const val MAX_RELEASE_HTML_BYTES = 2 * 1024 * 1024
@@ -86,7 +86,7 @@ object AppUpdateChecker {
     }
 
     private fun fetchLatestFromReleasePage(): ReleaseInfo {
-        val latestPage = openHttpConnection("https://github.com/ooyyh/JobHunting/releases/latest")
+        val latestPage = openHttpConnection("https://github.com/haczen/JobHunting/releases/latest")
         val tag: String
         try {
             check(latestPage.responseCode == HttpURLConnection.HTTP_OK) { "GitHub Release 页面请求失败" }
@@ -99,7 +99,7 @@ object AppUpdateChecker {
             latestPage.disconnect()
         }
 
-        val assetsPage = openHttpConnection("https://github.com/ooyyh/JobHunting/releases/expanded_assets/$tag")
+        val assetsPage = openHttpConnection("https://github.com/haczen/JobHunting/releases/expanded_assets/$tag")
         val html: String
         try {
             check(assetsPage.responseCode == HttpURLConnection.HTTP_OK) { "GitHub Release 附件页请求失败" }
@@ -132,7 +132,7 @@ object AppUpdateChecker {
     }
 
     private fun assetSizeFromHead(tag: String): Long {
-        val assetUrl = "https://github.com/ooyyh/JobHunting/releases/download/$tag/$APK_ASSET_NAME"
+        val assetUrl = "https://github.com/haczen/JobHunting/releases/download/$tag/$APK_ASSET_NAME"
         val connection = openHttpConnection(assetUrl).apply { requestMethod = "HEAD" }
         try {
             check(connection.responseCode == HttpURLConnection.HTTP_OK) { "APK 大小查询失败" }

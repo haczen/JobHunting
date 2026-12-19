@@ -17,7 +17,12 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.lulu.agent.LuluApp
+import com.lulu.agent.agent.knowledge.KnowledgeImport
+import com.lulu.agent.agent.knowledge.KnowledgeImportDocument
+import com.lulu.agent.data.pref.AppSettings
+import com.lulu.agent.data.pref.EncryptedDataStore
 import com.lulu.agent.data.local.entity.KnowledgeEntity
+import com.lulu.agent.data.repository.ConfigRepository
 import com.lulu.agent.ui.theme.CyberGlassTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +41,8 @@ class KnowledgeBaseActivity : AppCompatActivity() {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private lateinit var listContainer: LinearLayout
     private lateinit var emptyView: TextView
+    private lateinit var profileInput: EditText
+    private lateinit var configRepository: ConfigRepository
 
     private val colorBg = CyberGlassTheme.background
     private val colorTextMain = CyberGlassTheme.textMain
@@ -52,8 +59,20 @@ class KnowledgeBaseActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
         CyberGlassTheme.applySystemBars(this)
+        configRepository = ConfigRepository(
+            EncryptedDataStore.getInstance(this),
+            AppSettings.getInstance(this)
+        )
         buildUi()
         reload()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::profileInput.isInitialized) {
+            val latestProfile = configRepository.getResumeMarkdown()
+            if (profileInput.text.toString() != latestProfile) profileInput.setText(latestProfile)
+        }
     }
 
     override fun onDestroy() {
@@ -73,7 +92,7 @@ class KnowledgeBaseActivity : AppCompatActivity() {
             setPadding(dp(16), dp(14), dp(16), dp(10))
         }
         topBar.addView(TextView(this).apply {
-            text = "知识库"
+            text = "个人知识库"
             textSize = 18f
             setTextColor(colorTextMain)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -99,12 +118,14 @@ class KnowledgeBaseActivity : AppCompatActivity() {
         root.addView(topBar)
 
         val hint = TextView(this).apply {
-            text = "这里放你的项目细节、量化成果、技能点与常见问答。代聊和简历定制会按岗位自动挑选相关条目，不会凭空编造。"
+            text = "个人背景、简历、项目经历与求职素材集中在这里。代聊会按目标岗位检索匹配内容，不会凭空编造。"
             textSize = 12f
             setTextColor(colorTextSub)
             setPadding(dp(16), 0, dp(16), dp(10))
         }
         root.addView(hint)
+
+        root.addView(buildProfileCard())
 
         val scroll = ScrollView(this)
         listContainer = LinearLayout(this).apply {
@@ -124,6 +145,65 @@ class KnowledgeBaseActivity : AppCompatActivity() {
         root.addView(emptyView)
 
         setContentView(root)
+    }
+
+    private fun buildProfileCard(): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = CyberGlassTheme.glassPanel(this@KnowledgeBaseActivity, 16)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(16)
+                marginEnd = dp(16)
+                bottomMargin = dp(10)
+            }
+        }
+        card.addView(TextView(this).apply {
+            text = "个人背景与简历"
+            textSize = 15f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(colorTextMain)
+        })
+        card.addView(TextView(this).apply {
+            text = "作为求职档案主卡片；项目和技能素材会在下方按岗位补充。"
+            textSize = 11f
+            setTextColor(colorTextSub)
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        profileInput = EditText(this).apply {
+            hint = "导入或填写个人背景与简历"
+            setText(configRepository.getResumeMarkdown())
+            minLines = 5
+            maxLines = 12
+            gravity = Gravity.TOP or Gravity.START
+            textSize = 12f
+            setTextColor(colorTextMain)
+            setHintTextColor(CyberGlassTheme.textMuted)
+            background = CyberGlassTheme.inputSurface(this@KnowledgeBaseActivity, 10)
+            val padding = dp(10)
+            setPadding(padding, padding, padding, padding)
+        }
+        card.addView(profileInput, LinearLayout.LayoutParams(-1, -2))
+        card.addView(TextView(this).apply {
+            text = "保存个人背景"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(colorPrimary)
+            background = CyberGlassTheme.pill(this@KnowledgeBaseActivity, CyberGlassTheme.primarySoft)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                topMargin = dp(8)
+            }
+            setOnClickListener {
+                configRepository.setResumeMarkdown(profileInput.text.toString().trim())
+                toast("个人背景已安全保存")
+            }
+            CyberGlassTheme.addPressFeedback(this)
+        })
+        return card
     }
 
     private fun reload() {
@@ -285,7 +365,7 @@ class KnowledgeBaseActivity : AppCompatActivity() {
     }
 
     private fun openFilePicker() {
-        openDocument.launch(arrayOf("text/plain", "text/markdown", "application/octet-stream", "text/x-markdown"))
+        openDocument.launch(arrayOf("application/json", "text/plain", "text/markdown", "application/octet-stream", "text/x-markdown"))
     }
 
     private fun importFrom(uri: Uri) {
@@ -297,29 +377,28 @@ class KnowledgeBaseActivity : AppCompatActivity() {
                         ?.bufferedReader()
                         ?.readText()
                         .orEmpty()
-                    chunkText(text, name.ifBlank { "导入素材" })
+                    if (name.endsWith(".json", ignoreCase = true) || text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').startsWith("{")) {
+                        KnowledgeImport.parseJson(text)
+                    } else {
+                        KnowledgeImportDocument(knowledge = chunkText(text, name.ifBlank { "导入素材" }).map { (title, body) ->
+                            KnowledgeEntity(title = title, content = body)
+                        })
+                    }
                 }
             }
             parsed.fold(
-                onSuccess = { chunks ->
-                    if (chunks.isEmpty()) {
+                onSuccess = { document ->
+                    if (document.knowledge.isEmpty() && document.resume.isBlank()) {
                         toast("未读取到内容")
                         return@fold
                     }
                     scope.launch {
-                        withContext(Dispatchers.IO) {
-                            chunks.forEach { (title, body) ->
-                                LuluApp.instance.knowledgeRepository.save(
-                                    KnowledgeEntity(
-                                        category = KnowledgeEntity.CATEGORY_PROJECT,
-                                        title = title,
-                                        content = body
-                                    )
-                                )
-                            }
+                        val result = withContext(Dispatchers.IO) {
+                            KnowledgeImport.merge(document, LuluApp.instance.knowledgeRepository, configRepository)
                         }
+                        if (result.profileUpdated) profileInput.setText(configRepository.getResumeMarkdown())
                         reload()
-                        toast("已导入 ${chunks.size} 条素材")
+                        toast("新增 ${result.imported} 条，跳过重复 ${result.skipped} 条" + if (result.profileUpdated) "，个人背景已更新" else "")
                     }
                 },
                 onFailure = { error -> toast("导入失败：" + (error.message ?: "未知错误")) }
@@ -377,6 +456,7 @@ class KnowledgeBaseActivity : AppCompatActivity() {
         return items
     }
     private fun categoryLabel(category: String): String = when (category) {
+        KnowledgeEntity.CATEGORY_PROFILE -> "个人背景"
         KnowledgeEntity.CATEGORY_SKILL -> "技能"
         KnowledgeEntity.CATEGORY_ACHIEVEMENT -> "成果"
         KnowledgeEntity.CATEGORY_QA -> "问答"

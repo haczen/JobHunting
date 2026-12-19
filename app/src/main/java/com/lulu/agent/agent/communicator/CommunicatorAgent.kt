@@ -69,8 +69,8 @@ class CommunicatorAgent(
             onFailure = { err ->
                 Log.w(tag, "LLM话术生成降级: ${err.message}")
                 when (jobType) {
-                    JobType.FULL_TIME -> "您好，关注到贵团队正在招聘$title。我在相关方向有扎实的实战经验，也希望寻找能长期投入、共同成长的团队，想进一步了解岗位职责与团队规划。"
-                    JobType.PART_TIME -> "您好，关注到贵团队正在招聘$title。我有相关实战经验，想了解这个兼职岗位的合作周期、每周投入时间和交付方式；如果匹配，希望进一步沟通项目需求。"
+                    JobType.FULL_TIME -> "您好，关注到贵团队发布的${title.ifBlank { "岗位" }}，我目前希望寻找全职机会，想进一步了解岗位职责、团队安排和任职要求，确认双方是否匹配。"
+                    JobType.PART_TIME -> "您好，关注到贵团队发布的${title.ifBlank { "岗位" }}，我目前寻找兼职合作，想先确认是否支持兼职，以及具体工作内容、投入时间、交付和结算方式。"
                 }
             }
         )

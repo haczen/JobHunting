@@ -83,18 +83,19 @@ class DeepSeekClient(
      */
     suspend fun evaluateJob(
         rawJob: ScrapedRawJob,
-        jobType: JobType = configRepository.getJobType()
+        jobType: JobType = configRepository.getJobType(),
+        minScoreThreshold: Int = configRepository.getMatchThreshold()
     ): Result<JDEvalResponse> {
         val config = try { configRepository.getLlmConfig().validated() } catch (e: IllegalArgumentException) {
             return Result.failure(e)
         }
-        val scope = "${cacheScope(config)}:${jobType.storageValue}"
+        val scope = "${cacheScope(config)}:${jobType.storageValue}:$minScoreThreshold"
         val jdText = rawJob.jobDescription
 
         // 1. 指纹缓存前置拦截 (0 Token 消耗)
         val cached = DeduplicationCache.getCachedEvaluation(jdText, scope)
         if (cached != null) {
-            Log.i(tag, "🎯 命中内存指纹缓存，复用前序评估结果: ${cached.matchScore}分")
+            Log.i(tag, "🎯 命中内存指纹缓存（最低分 ${minScoreThreshold}），复用前序评估结果: ${cached.matchScore}分")
             return Result.success(cached)
         }
 
@@ -109,7 +110,8 @@ class DeepSeekClient(
         val request = promptManager.buildEvaluationRequest(
             rawJob,
             model = config.model,
-            jobType = jobType
+            jobType = jobType,
+            minScoreThreshold = minScoreThreshold
         ).copy(stream = false)
         val startTime = System.currentTimeMillis()
 
@@ -251,9 +253,15 @@ class DeepSeekClient(
             return Result.failure(IllegalStateException("今日大模型预算超标，已暂停消息自动回复"))
         }
 
+        val storedJob = jobRepository.getJobById(resolvedJobId)
+        val currentSession = session.copy(
+            jobTitle = session.jobTitle.ifBlank { storedJob?.title.orEmpty() },
+            companyName = session.companyName.ifBlank { storedJob?.companyName.orEmpty() }
+        )
         val request = promptManager.buildDialogueRequest(
-            session,
+            currentSession,
             chatHistory,
+            jobDescription = storedJob?.jobDescription.orEmpty(),
             model = config.model,
             jobType = jobType
         ).copy(stream = false)

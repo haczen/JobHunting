@@ -1,0 +1,25 @@
+<resources>
+    <style name="Theme.JobHunter" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#A7B5F5</item>
+        <item name="colorPrimaryVariant">#BBC5FF</item>
+        <item name="colorOnPrimary">#171C2B</item>
+        <item name="colorSecondary">#C3A9F3</item>
+        <item name="colorSecondaryVariant">#AD8CE4</item>
+        <item name="colorOnSecondary">#211A2E</item>
+        <item name="colorAccent">#A7B5F5</item>
+        <item name="colorSurface">#202838</item>
+        <item name="colorOnSurface">#F0F2F8</item>
+        <item name="android:colorBackground">#141A27</item>
+        <item name="colorOnBackground">#F0F2F8</item>
+        <item name="android:colorAccent">#A7B5F5</item>
+        <item name="android:windowBackground">#141A27</item>
+        <item name="android:statusBarColor">#252F40</item>
+        <item name="android:navigationBarColor">#141A27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:textColorPrimary">#F0F2F8</item>
+        <item name="android:textColorSecondary">#C4CAD7</item>
+        <item name="android:editTextColor">#F0F2F8</item>
+    </style>
+</resources>

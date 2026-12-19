@@ -56,13 +56,15 @@ data class KnowledgeEntity(
         const val CATEGORY_ACHIEVEMENT = "achievement"
         const val CATEGORY_QA = "qa"
         const val CATEGORY_PREFERENCE = "preference"
+        const val CATEGORY_PROFILE = "profile"
 
         val CATEGORIES = listOf(
             CATEGORY_PROJECT,
             CATEGORY_SKILL,
             CATEGORY_ACHIEVEMENT,
             CATEGORY_QA,
-            CATEGORY_PREFERENCE
+            CATEGORY_PREFERENCE,
+            CATEGORY_PROFILE
         )
     }
 }

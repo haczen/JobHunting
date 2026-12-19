@@ -43,10 +43,11 @@ class PromptManager(
     suspend fun buildEvaluationRequest(
         rawJob: ScrapedRawJob,
         model: String = DeepSeekChatRequest.MODEL_CHAT,
-        jobType: JobType = configRepository.getJobType()
+        jobType: JobType = configRepository.getJobType(),
+        minScoreThreshold: Int = configRepository.getMatchThreshold()
     ): DeepSeekChatRequest {
         val resume = configRepository.getResumeMarkdown().ifBlank {
-            "求职者尚未配置简历，请基于一个中高级技术岗位的标准背景评估。"
+            "求职者尚未配置个人背景；仅依据知识库中的真实素材评估，资料不足时明确标记待确认，不得假设职业、职级或经历。"
         }
 
         val userPrompt = JDEvaluatePrompt.buildUserPrompt(
@@ -55,7 +56,8 @@ class PromptManager(
             companyName = rawJob.companyName,
             salaryText = rawJob.salaryText,
             jobDescription = rawJob.jobDescription,
-            jobType = jobType
+            jobType = jobType,
+            minScoreThreshold = minScoreThreshold
         )
 
         val knowledge = knowledgeBlock(
@@ -68,7 +70,7 @@ class PromptManager(
         }
 
         return DeepSeekChatRequest.buildJsonRequest(
-            systemPrompt = JDEvaluatePrompt.SYSTEM_PROMPT,
+            systemPrompt = JDEvaluatePrompt.buildSystemPrompt(rawJob.title, jobType, minScoreThreshold),
             userPrompt = finalPrompt,
             model = model,
             temperature = 0.2
@@ -102,7 +104,7 @@ class PromptManager(
         }
 
         return DeepSeekChatRequest.buildJsonRequest(
-            systemPrompt = IcebreakGreetingPrompt.SYSTEM_PROMPT,
+            systemPrompt = IcebreakGreetingPrompt.buildSystemPrompt(rawJob.title, jobType),
             userPrompt = userPrompt,
             model = model,
             temperature = 0.5
@@ -118,7 +120,7 @@ class PromptManager(
         jobType: JobType = configRepository.getJobType()
     ): DeepSeekChatRequest {
         val resume = configRepository.getResumeMarkdown().ifBlank {
-            "求职者尚未配置简历，请按一名专业全栈工程师的标准作答。"
+            "求职者尚未配置个人背景；仅依据知识库中的真实素材作答，资料不足时先确认，不得虚构职业、职级或经历。"
         }
 
         val basePrompt = ChatDialoguePrompt.buildUserPrompt(
@@ -152,7 +154,7 @@ class PromptManager(
         }
 
         return DeepSeekChatRequest.buildJsonRequest(
-            systemPrompt = ChatDialoguePrompt.SYSTEM_PROMPT,
+            systemPrompt = ChatDialoguePrompt.buildSystemPrompt(session.jobTitle, jobType),
             userPrompt = userPrompt,
             model = model,
             temperature = 0.4
@@ -162,7 +164,7 @@ class PromptManager(
     /** 装配深度分析提示词 */
     suspend fun buildDeepAnalysisPrompts(job: JobEntity): Pair<String, String> {
         val resume = configRepository.getResumeMarkdown().ifBlank {
-            "求职者未填写简历，请从高级工程师通用职业发展视角给出建议。"
+            "求职者尚未填写个人背景，请按目标岗位与知识库中的真实素材给出建议；资料不足时说明限制，不得假设职业或职级。"
         }
 
         val systemPrompt = ResumeAnalysisPrompt.SYSTEM_PROMPT

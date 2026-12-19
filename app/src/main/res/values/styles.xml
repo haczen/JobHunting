@@ -1,24 +1,25 @@
 <resources>
     <style name="Theme.JobHunter" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">#62E7FF</item>
-        <item name="colorPrimaryVariant">#19425C</item>
-        <item name="colorOnPrimary">#07101E</item>
-        <item name="colorSecondary">#B794FF</item>
-        <item name="colorSecondaryVariant">#6848B8</item>
-        <item name="colorOnSecondary">#0A1020</item>
-        <item name="colorAccent">#62E7FF</item>
-        <item name="colorSurface">#121C31</item>
-        <item name="colorOnSurface">#F2F7FF</item>
-        <item name="android:colorBackground">#070B16</item>
-        <item name="colorOnBackground">#F2F7FF</item>
-        <item name="android:colorAccent">#62E7FF</item>
-        <item name="android:windowBackground">#070B16</item>
-        <item name="android:statusBarColor">#070B16</item>
-        <item name="android:navigationBarColor">#070B16</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorPrimary">#6575CE</item>
+        <item name="colorPrimaryVariant">#5365BF</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#9274C9</item>
+        <item name="colorSecondaryVariant">#8062B7</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorAccent">#6575CE</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#22283A</item>
+        <item name="android:colorBackground">#F4F6FB</item>
+        <item name="colorOnBackground">#22283A</item>
+        <item name="android:colorAccent">#6575CE</item>
+        <item name="android:windowBackground">#F4F6FB</item>
+        <item name="android:statusBarColor">#F8F9FC</item>
+        <item name="android:navigationBarColor">#F4F6FB</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:forceDarkAllowed">false</item>
-        <item name="android:textColorPrimary">#F2F7FF</item>
-        <item name="android:textColorSecondary">#C0CDE2</item>
-        <item name="android:editTextColor">#F2F7FF</item>
+        <item name="android:textColorPrimary">#22283A</item>
+        <item name="android:textColorSecondary">#5E6679</item>
+        <item name="android:editTextColor">#22283A</item>
     </style>
 </resources>

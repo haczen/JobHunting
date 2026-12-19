@@ -18,61 +18,96 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import androidx.appcompat.app.AppCompatDelegate
 
 object CyberGlassTheme {
-    val background = Color.parseColor("#070B16")
-    val surface = Color.parseColor("#121C31")
-    val surfaceSoft = Color.parseColor("#17243A")
-    val insetSurface = Color.parseColor("#101A2D")
-    val border = Color.parseColor("#35506D")
-    val primary = Color.parseColor("#62E7FF")
-    val primaryStrong = Color.parseColor("#49D7FF")
-    val primarySoft = Color.parseColor("#17364A")
-    val secondary = Color.parseColor("#B794FF")
-    val secondarySoft = Color.parseColor("#2A2346")
-    val textMain = Color.parseColor("#F2F7FF")
-    val textSub = Color.parseColor("#C0CDE2")
-    val textMuted = Color.parseColor("#91A4C2")
-    val success = Color.parseColor("#70F0C2")
-    val successSoft = Color.parseColor("#15392F")
-    val warning = Color.parseColor("#FFD17E")
-    val warningSoft = Color.parseColor("#3B301D")
-    val error = Color.parseColor("#FF91A5")
-    val errorSoft = Color.parseColor("#402331")
-    val info = Color.parseColor("#9ABEFF")
-    val infoSoft = Color.parseColor("#202D4A")
+    private const val PREFERENCES = "appearance_preferences"
+    private const val KEY_DARK_MODE = "dark_mode"
+
+    var isDarkMode = false
+        private set
+
+    val background get() = color("#F4F6FB", "#141A27")
+    val surface get() = color("#FFFFFF", "#202838")
+    val surfaceSoft get() = color("#F8F9FC", "#252F40")
+    val insetSurface get() = color("#EFF2F8", "#1A2332")
+    val border get() = color("#DCE2ED", "#384458")
+    val primary get() = color("#6575CE", "#A7B5F5")
+    val primaryStrong get() = color("#5365BF", "#BBC5FF")
+    val primarySoft get() = color("#E9ECFA", "#303B56")
+    val secondary get() = color("#9274C9", "#C3A9F3")
+    val secondarySoft get() = color("#F0EAF8", "#3A304D")
+    val textMain get() = color("#22283A", "#F0F2F8")
+    val textSub get() = color("#5E6679", "#C4CAD7")
+    val textMuted get() = color("#858EA1", "#969FB1")
+    val success get() = color("#28846A", "#78D2B0")
+    val successSoft get() = color("#E5F3ED", "#263F3A")
+    val warning get() = color("#A76D1E", "#F0C47E")
+    val warningSoft get() = color("#FFF1DB", "#423827")
+    val error get() = color("#BF5264", "#F09AA9")
+    val errorSoft get() = color("#FAE9EC", "#47303A")
+    val info get() = color("#5276B2", "#A4BDEB")
+    val infoSoft get() = color("#E8EFFA", "#2F3C53")
+    val progressTrack get() = color("#E6EAF2", "#30394A")
+    val progressBorder get() = color("#D4DBE7", "#424D61")
+
+    fun initialize(context: Context) {
+        isDarkMode = context.applicationContext
+            .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DARK_MODE, false)
+        applyNightMode()
+    }
+
+    fun toggle(activity: Activity) {
+        isDarkMode = !isDarkMode
+        activity.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DARK_MODE, isDarkMode)
+            .apply()
+        applyNightMode()
+    }
 
     fun applySystemBars(activity: Activity) {
-        activity.window.statusBarColor = background
+        activity.window.statusBarColor = surfaceSoft
         activity.window.navigationBarColor = background
-        activity.window.decorView.systemUiVisibility = 0
+        activity.window.decorView.systemUiVisibility = if (isDarkMode) {
+            0
+        } else {
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             activity.window.isStatusBarContrastEnforced = false
             activity.window.isNavigationBarContrastEnforced = false
         }
     }
 
-    fun screenBackground(context: Context): Drawable = CyberBackdropDrawable(
-        context.resources.displayMetrics.density
-    )
+    fun screenBackground(context: Context): Drawable = CyberBackdropDrawable(isDarkMode)
 
     fun glassPanel(context: Context, radiusDp: Int, accent: Int = primary): GradientDrawable {
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.argb(232, 27, 47, 76), Color.argb(220, 12, 21, 40))
+            if (isDarkMode) {
+                intArrayOf(Color.argb(242, 40, 50, 68), Color.argb(238, 29, 37, 53))
+            } else {
+                intArrayOf(Color.argb(246, 255, 255, 255), Color.argb(232, 239, 243, 250))
+            }
         ).apply {
             cornerRadius = dp(context, radiusDp).toFloat()
-            setStroke(dp(context, 1), withAlpha(accent, 116))
+            setStroke(dp(context, 1), withAlpha(accent, if (isDarkMode) 96 else 76))
         }
     }
 
     fun inputSurface(context: Context, radiusDp: Int): GradientDrawable {
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#17243A"), Color.parseColor("#10192B"))
+            if (isDarkMode) {
+                intArrayOf(Color.parseColor("#252F40"), Color.parseColor("#1B2433"))
+            } else {
+                intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#F1F4F9"))
+            }
         ).apply {
             cornerRadius = dp(context, radiusDp).toFloat()
-            setStroke(dp(context, 1), Color.parseColor("#435B78"))
+            setStroke(dp(context, 1), border)
         }
     }
 
@@ -87,10 +122,14 @@ object CyberGlassTheme {
     fun primaryButton(context: Context, radiusDp: Int): GradientDrawable {
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#44DCF7"), Color.parseColor("#6179FF"), Color.parseColor("#A970F4"))
+            if (isDarkMode) {
+                intArrayOf(Color.parseColor("#7084DA"), Color.parseColor("#8A79CF"))
+            } else {
+                intArrayOf(Color.parseColor("#8795E2"), Color.parseColor("#A594D4"))
+            }
         ).apply {
             cornerRadius = dp(context, radiusDp).toFloat()
-            setStroke(dp(context, 1), Color.argb(150, 214, 249, 255))
+            setStroke(dp(context, 1), Color.argb(150, 255, 255, 255))
         }
     }
 
@@ -153,7 +192,7 @@ object CyberGlassTheme {
         }
     }
 
-    private fun withAlpha(color: Int, alpha: Int): Int = Color.argb(
+    fun withAlpha(color: Int, alpha: Int): Int = Color.argb(
         alpha,
         Color.red(color),
         Color.green(color),
@@ -162,9 +201,18 @@ object CyberGlassTheme {
 
     private fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density + 0.5f).toInt().coerceAtLeast(1)
+
+    private fun color(light: String, dark: String): Int =
+        Color.parseColor(if (isDarkMode) dark else light)
+
+    private fun applyNightMode() {
+        AppCompatDelegate.setDefaultNightMode(
+            if (isDarkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        )
+    }
 }
 
-private class CyberBackdropDrawable(private val density: Float) : Drawable() {
+private class CyberBackdropDrawable(private val darkMode: Boolean) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var drawableAlpha = 255
 
@@ -180,7 +228,11 @@ private class CyberBackdropDrawable(private val density: Float) : Drawable() {
             area.top.toFloat(),
             area.right.toFloat(),
             area.bottom.toFloat(),
-            intArrayOf(Color.parseColor("#101A32"), Color.parseColor("#070B16"), Color.parseColor("#080D1C")),
+            if (darkMode) {
+                intArrayOf(Color.parseColor("#1B2433"), Color.parseColor("#141A27"), Color.parseColor("#171E2C"))
+            } else {
+                intArrayOf(Color.parseColor("#F9FAFD"), Color.parseColor("#F1F4FA"), Color.parseColor("#F7F8FC"))
+            },
             null,
             Shader.TileMode.CLAMP
         )
@@ -190,7 +242,7 @@ private class CyberBackdropDrawable(private val density: Float) : Drawable() {
             area.right * 0.86f,
             area.top + area.height() * 0.18f,
             area.width() * 0.74f,
-            intArrayOf(Color.argb(42, 29, 185, 224), Color.TRANSPARENT),
+            intArrayOf(if (darkMode) Color.argb(28, 123, 148, 223) else Color.argb(24, 126, 143, 213), Color.TRANSPARENT),
             null,
             Shader.TileMode.CLAMP
         )
@@ -201,29 +253,13 @@ private class CyberBackdropDrawable(private val density: Float) : Drawable() {
             area.left + area.width() * 0.12f,
             area.top + area.height() * 0.76f,
             area.width() * 0.8f,
-            intArrayOf(Color.argb(36, 128, 83, 220), Color.TRANSPARENT),
+            intArrayOf(if (darkMode) Color.argb(24, 165, 125, 210) else Color.argb(18, 181, 149, 213), Color.TRANSPARENT),
             null,
             Shader.TileMode.CLAMP
         )
         paint.alpha = drawableAlpha
         canvas.drawRect(area, paint)
 
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density.coerceAtLeast(1f)
-        paint.color = Color.argb(13, 99, 204, 255)
-        paint.alpha = (13 * drawableAlpha / 255).coerceAtLeast(1)
-        val spacing = 64f * density
-        var x = area.left.toFloat()
-        while (x <= area.right) {
-            canvas.drawLine(x, area.top.toFloat(), x, area.bottom.toFloat(), paint)
-            x += spacing
-        }
-        var y = area.top.toFloat()
-        while (y <= area.bottom) {
-            canvas.drawLine(area.left.toFloat(), y, area.right.toFloat(), y, paint)
-            y += spacing
-        }
         paint.style = Paint.Style.FILL
         canvas.restoreToCount(saveCount)
     }

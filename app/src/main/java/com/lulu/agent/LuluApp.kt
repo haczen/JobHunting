@@ -19,6 +19,7 @@ import com.lulu.agent.llm.DeepSeekClient
 import com.lulu.agent.llm.filter.LocalPreFilter
 import com.lulu.agent.llm.limiter.TokenUsageTracker
 import com.lulu.agent.llm.prompt.PromptManager
+import com.lulu.agent.ui.theme.CyberGlassTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,10 +67,11 @@ class LuluApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        CyberGlassTheme.initialize(this)
         Log.i(tag, "JobHunter 进程启动，开始全链路依赖装配...")
         initStorageLayer()
         ioScope.launch {
-            ProfileSeeder.seedIfEmpty(this@LuluApp, knowledgeRepository, configRepository)
+            ProfileSeeder.importPending(this@LuluApp, knowledgeRepository, configRepository)
         }
 
         initCognitiveLayer()

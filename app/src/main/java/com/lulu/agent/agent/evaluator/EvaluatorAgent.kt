@@ -37,6 +37,7 @@ class EvaluatorAgent(
         val jobId = rawJob.resolveJobId()
         val jobTitle = rawJob.title
         val company = rawJob.companyName
+        val matchThreshold = configRepository.getMatchThreshold()
 
         sendAgentLog("正在综合研判: $company - $jobTitle ...")
 
@@ -58,11 +59,15 @@ class EvaluatorAgent(
 
         // 3. DeepSeek 大模型深度语义打分
         sendAgentLog("🚀 交给模型进行深度技术栈与风险推演...")
-        val llmResult = deepSeekClient.evaluateJob(rawJob, jobType)
+        val llmResult = deepSeekClient.evaluateJob(
+            rawJob,
+            jobType,
+            minScoreThreshold = matchThreshold
+        )
 
         return llmResult.fold(
             onSuccess = { response ->
-                val result = EvaluatorResult.fromLLMResponse(rawJob, response, scoreThreshold = configRepository.getMatchThreshold())
+                val result = EvaluatorResult.fromLLMResponse(rawJob, response, scoreThreshold = matchThreshold)
 
                 val status = if (result.isApproved) JobEntity.STATUS_EVALUATED else JobEntity.STATUS_REJECTED
                 jobRepository.saveEvaluationResult(

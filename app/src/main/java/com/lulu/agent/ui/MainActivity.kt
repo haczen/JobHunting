@@ -55,7 +55,6 @@ import com.lulu.agent.ui.dashboard.HistoryRecordActivity
 import com.lulu.agent.ui.knowledge.KnowledgeBaseActivity
 import com.lulu.agent.ui.resume.ResumeTailorActivity
 import com.lulu.agent.ui.settings.ApiKeyConfigActivity
-import com.lulu.agent.ui.settings.ResumeEditorActivity
 import com.lulu.agent.ui.theme.CyberGlassTheme
 import com.lulu.agent.ui.update.AppUpdateChecker
 import kotlinx.coroutines.Dispatchers
@@ -206,14 +205,65 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp2px(20), dp2px(18), dp2px(20), dp2px(8))
+            setPadding(dp2px(20), dp2px(14), dp2px(20), dp2px(8))
+            val brandGroup = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                contentDescription = "职猎求职助手"
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                layoutParams = LinearLayout.LayoutParams(-2, -2)
+                addView(FrameLayout(this@MainActivity).apply {
+                    background = glassDrawable(15)
+                    elevation = dp2px(3).toFloat()
+                    layoutParams = LinearLayout.LayoutParams(dp2px(42), dp2px(42))
+                    addView(
+                        BrandMarkIconView(this@MainActivity),
+                        FrameLayout.LayoutParams(dp2px(25), dp2px(25), Gravity.CENTER)
+                    )
+                })
+                addView(object : TextView(this@MainActivity) {
+                    init {
+                        text = "职猎"
+                        textSize = 25f
+                        typeface = ResourcesCompat.getFont(this@MainActivity, R.font.mashan_zheng)
+                            ?: Typeface.create("cursive", Typeface.NORMAL)
+                        setTextColor(colorPrimary)
+                        includeFontPadding = true
+                        setShadowLayer(dp2px(1).toFloat(), 0f, dp2px(1).toFloat(), Color.argb(60, 71, 77, 135))
+                        layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                            marginStart = dp2px(8)
+                        }
+                    }
+
+                    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+                        super.onSizeChanged(width, height, oldWidth, oldHeight)
+                        if (width > 0 && height > 0) {
+                            paint.shader = LinearGradient(
+                                0f,
+                                0f,
+                                width.toFloat(),
+                                height.toFloat(),
+                                intArrayOf(
+                                    Color.parseColor("#E982A7"),
+                                    CyberGlassTheme.primary,
+                                    CyberGlassTheme.secondary
+                                ),
+                                null,
+                                Shader.TileMode.CLAMP
+                            )
+                        }
+                    }
+                })
+            }
+            addView(brandGroup)
+            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
             val menuButton = FrameLayout(this@MainActivity).apply {
                 background = glassDrawable(16)
-                elevation = dp2px(5).toFloat()
+                elevation = dp2px(3).toFloat()
                 contentDescription = "打开导航菜单"
                 isClickable = true
                 isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(dp2px(46), dp2px(46))
+                layoutParams = LinearLayout.LayoutParams(dp2px(42), dp2px(42))
                 addView(
                     HamburgerIconView(this@MainActivity),
                     FrameLayout.LayoutParams(dp2px(22), dp2px(18), Gravity.CENTER)
@@ -221,120 +271,35 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { showNavigationMenu(this) }
                 addFloatingTouchFeedback()
             }
-            val titleColumn = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    marginEnd = dp2px(13)
+            val themeButton = FrameLayout(this@MainActivity).apply {
+                background = glassDrawable(15)
+                elevation = dp2px(3).toFloat()
+                contentDescription = if (CyberGlassTheme.isDarkMode) "切换到日间模式" else "切换到夜间模式"
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(dp2px(42), dp2px(42)).apply {
+                    marginEnd = dp2px(7)
                 }
+                addView(
+                    ThemeModeIconView(this@MainActivity),
+                    FrameLayout.LayoutParams(dp2px(21), dp2px(21), Gravity.CENTER)
+                )
+                setOnClickListener {
+                    animate().rotationBy(180f).setDuration(220L).start()
+                    postDelayed({ CyberGlassTheme.toggle(this@MainActivity) }, 80L)
+                }
+                addFloatingTouchFeedback()
             }
-            val wordmarkRow = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            wordmarkRow.addView(createWordmark())
-            wordmarkRow.addView(BrandSparkView(this@MainActivity), LinearLayout.LayoutParams(dp2px(18), dp2px(22)).apply {
-                marginStart = dp2px(3)
-                bottomMargin = dp2px(10)
-            })
-            titleColumn.addView(wordmarkRow)
-            titleColumn.addView(View(this@MainActivity).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(colorPrimary, Color.parseColor("#76B8FF"), Color.TRANSPARENT)
-                ).apply { cornerRadius = dp2px(2).toFloat() }
-                layoutParams = LinearLayout.LayoutParams(dp2px(68), dp2px(2)).apply {
-                    topMargin = dp2px(3)
-                }
-            })
-            titleColumn.addView(TextView(this@MainActivity).apply {
-                text = "AI 求职伙伴 · 陪你找到下一站"
-                textSize = 12f
-                setTextColor(colorTextSub)
-                includeFontPadding = false
-                layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                    topMargin = dp2px(7)
-                }
-            })
-            addView(titleColumn)
+            addView(themeButton)
             addView(menuButton)
-        }
-    }
-
-    private fun createWordmark(): FrameLayout {
-        val calligraphy = ResourcesCompat.getFont(this, R.font.mashan_zheng)
-            ?: Typeface.create("cursive", Typeface.BOLD)
-        return FrameLayout(this).apply {
-            contentDescription = "职猎"
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            listOf(
-                Triple(dp2px(4), dp2px(7), Color.parseColor("#14244D")),
-                Triple(dp2px(3), dp2px(5), Color.parseColor("#173B71")),
-                Triple(dp2px(2), dp2px(3), Color.parseColor("#365298")),
-                Triple(dp2px(1), dp2px(1), Color.parseColor("#7356B1"))
-            ).forEach { (offsetX, offsetY, shade) ->
-                addView(TextView(this@MainActivity).apply {
-                    text = "职猎"
-                    textSize = 41f
-                    letterSpacing = 0.025f
-                    typeface = calligraphy
-                    setTextColor(shade)
-                    setShadowLayer(dp2px(5).toFloat(), dp2px(1).toFloat(), dp2px(2).toFloat(), shade)
-                    includeFontPadding = true
-                    translationX = offsetX.toFloat()
-                    translationY = offsetY.toFloat()
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    layoutParams = FrameLayout.LayoutParams(-2, -2)
-                })
-            }
-            addView(object : TextView(this@MainActivity) {
-                init {
-                    text = "职猎"
-                    textSize = 41f
-                    letterSpacing = 0.025f
-                    typeface = calligraphy
-                    setTextColor(Color.WHITE)
-                    setShadowLayer(dp2px(10).toFloat(), 0f, 0f, Color.argb(150, 43, 211, 255))
-                    includeFontPadding = true
-                    layoutParams = FrameLayout.LayoutParams(-2, -2)
-                }
-
-                override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
-                    super.onSizeChanged(width, height, oldWidth, oldHeight)
-                    if (width > 0) {
-                        paint.shader = LinearGradient(
-                            0f,
-                            0f,
-                            width.toFloat(),
-                            height.toFloat(),
-                            intArrayOf(
-                                Color.parseColor("#85F2FF"),
-                                Color.parseColor("#D8C6FF"),
-                                Color.parseColor("#A87BFF")
-                            ),
-                            null,
-                            Shader.TileMode.CLAMP
-                        )
-                    }
-                }
-            })
         }
     }
 
     private fun createHeroCard(): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    Color.argb(248, 26, 49, 78),
-                    Color.argb(244, 14, 26, 48),
-                    Color.argb(246, 27, 24, 54)
-                )
-            ).apply {
-                cornerRadius = dp2px(26).toFloat()
-                setStroke(dp2px(1), Color.argb(170, 90, 220, 255))
-            }
-            elevation = dp2px(12).toFloat()
+            background = glassDrawable(26)
+            elevation = dp2px(7).toFloat()
             setPadding(dp2px(20), dp2px(20), dp2px(20), dp2px(20))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp2px(14)
@@ -369,7 +334,7 @@ class MainActivity : AppCompatActivity() {
         val statePill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundedDrawable(Color.argb(210, 18, 36, 58), 16, Color.argb(160, 98, 231, 255))
+            background = roundedDrawable(CyberGlassTheme.primarySoft, 16, colorStroke)
             setPadding(dp2px(10), dp2px(7), dp2px(12), dp2px(7))
         }
         val dot = View(this).apply {
@@ -988,13 +953,10 @@ class MainActivity : AppCompatActivity() {
         addSetting("模型 API 配置", "连接模型并选择协议") {
             startActivity(Intent(this, ApiKeyConfigActivity::class.java))
         }
-        addSetting("个人简历与背景", "让沟通内容始终基于真实经历") {
-            startActivity(Intent(this, ResumeEditorActivity::class.java))
-        }
         addSetting("契合度阈值", "当前 ${com.lulu.agent.data.pref.AppSettings.getInstance(this).getMatchThreshold()} 分") {
             showMatchThresholdDialog()
         }
-        addSetting("知识库", "管理项目、技能与求职素材") {
+        addSetting("个人知识库", "统一管理个人背景、项目经历与求职素材") {
             startActivity(Intent(this, KnowledgeBaseActivity::class.java))
         }
         addSetting("岗位定制简历", "为目标岗位生成定制版本") {
@@ -1461,11 +1423,11 @@ class MainActivity : AppCompatActivity() {
             track.set(inset, inset, width - inset, height - inset)
             paint.shader = null
             paint.style = Paint.Style.FILL
-            paint.color = Color.parseColor("#17263E")
+            paint.color = CyberGlassTheme.progressTrack
             canvas.drawRoundRect(track, radius, radius, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = inset * 2
-            paint.color = Color.parseColor("#3E5875")
+            paint.color = CyberGlassTheme.progressBorder
             canvas.drawRoundRect(track, radius, radius, paint)
             paint.style = Paint.Style.FILL
             if (displayedProgress > 0f) {
@@ -1497,9 +1459,9 @@ class MainActivity : AppCompatActivity() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            drawGlow(canvas, width * 0.96f, height * 0.12f, width * 0.58f, Color.argb(42, 50, 220, 255))
-            drawGlow(canvas, width * 0.05f, height * 0.55f, width * 0.72f, Color.argb(34, 137, 95, 255))
-            drawGlow(canvas, width * 0.9f, height * 0.84f, width * 0.52f, Color.argb(28, 73, 126, 255))
+            drawGlow(canvas, width * 0.96f, height * 0.12f, width * 0.58f, CyberGlassTheme.withAlpha(CyberGlassTheme.primary, if (CyberGlassTheme.isDarkMode) 22 else 15))
+            drawGlow(canvas, width * 0.05f, height * 0.55f, width * 0.72f, CyberGlassTheme.withAlpha(CyberGlassTheme.secondary, if (CyberGlassTheme.isDarkMode) 18 else 12))
+            drawGlow(canvas, width * 0.9f, height * 0.84f, width * 0.52f, CyberGlassTheme.withAlpha(CyberGlassTheme.info, if (CyberGlassTheme.isDarkMode) 16 else 10))
         }
 
         private fun drawGlow(canvas: Canvas, centerX: Float, centerY: Float, radius: Float, color: Int) {
@@ -1516,34 +1478,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private inner class BrandSparkView(context: Context) : View(context) {
+    private inner class BrandMarkIconView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val centerX = width * 0.46f
-            val centerY = height * 0.48f
-            val path = android.graphics.Path().apply {
-                moveTo(centerX, 0f)
-                quadTo(centerX + dp2px(2), centerY - dp2px(2), width.toFloat(), centerY)
-                quadTo(centerX + dp2px(2), centerY + dp2px(2), centerX, height.toFloat())
-                quadTo(centerX - dp2px(2), centerY + dp2px(2), 0f, centerY)
-                quadTo(centerX - dp2px(2), centerY - dp2px(2), centerX, 0f)
-                close()
-            }
-            paint.shader = android.graphics.LinearGradient(
-                0f,
-                0f,
-                width.toFloat(),
-                height.toFloat(),
-                colorPrimary,
-                Color.parseColor("#91C8FF"),
+            paint.style = Paint.Style.STROKE
+            val widthScale = width / 26f
+            val heightScale = height / 26f
+            val saveCount = canvas.save()
+            canvas.scale(widthScale, heightScale)
+            paint.shader = LinearGradient(
+                4f,
+                4f,
+                22f,
+                22f,
+                intArrayOf(CyberGlassTheme.primary, CyberGlassTheme.secondary),
+                null,
                 Shader.TileMode.CLAMP
             )
-            canvas.drawPath(path, paint)
+            canvas.drawCircle(13f, 13f, 9f, paint)
+            val route = android.graphics.Path().apply {
+                moveTo(8f, 17f)
+                lineTo(17f, 8f)
+                moveTo(11f, 8f)
+                lineTo(17f, 8f)
+                lineTo(17f, 14f)
+            }
+            canvas.drawPath(route, paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(8f, 17f, 1.7f, paint)
+            paint.style = Paint.Style.STROKE
             paint.shader = null
+            canvas.restoreToCount(saveCount)
         }
     }
 
@@ -1562,6 +1534,46 @@ class MainActivity : AppCompatActivity() {
             canvas.drawLine(left, dp2px(3).toFloat(), right, dp2px(3).toFloat(), paint)
             canvas.drawLine(left, middle, right, middle, paint)
             canvas.drawLine(left, height - dp2px(3).toFloat(), right, height - dp2px(3).toFloat(), paint)
+        }
+    }
+
+    private inner class ThemeModeIconView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colorPrimary
+            strokeWidth = dp2px(2).toFloat()
+            strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.STROKE
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val centerX = width / 2f
+            val centerY = height / 2f
+            if (CyberGlassTheme.isDarkMode) {
+                val crescent = android.graphics.Path().apply {
+                    moveTo(centerX + dp2px(3), centerY - dp2px(8))
+                    cubicTo(centerX - dp2px(7), centerY - dp2px(6), centerX - dp2px(7), centerY + dp2px(6), centerX + dp2px(3), centerY + dp2px(8))
+                    cubicTo(centerX - dp2px(1), centerY + dp2px(4), centerX - dp2px(1), centerY - dp2px(4), centerX + dp2px(3), centerY - dp2px(8))
+                    close()
+                }
+                paint.style = Paint.Style.FILL
+                canvas.drawPath(crescent, paint)
+                paint.style = Paint.Style.STROKE
+            } else {
+                canvas.drawCircle(centerX, centerY, dp2px(4).toFloat(), paint)
+                for (ray in 0 until 8) {
+                    val angle = Math.toRadians(ray * 45.0)
+                    val startRadius = dp2px(7).toFloat()
+                    val endRadius = dp2px(9).toFloat()
+                    canvas.drawLine(
+                        centerX + kotlin.math.cos(angle).toFloat() * startRadius,
+                        centerY + kotlin.math.sin(angle).toFloat() * startRadius,
+                        centerX + kotlin.math.cos(angle).toFloat() * endRadius,
+                        centerY + kotlin.math.sin(angle).toFloat() * endRadius,
+                        paint
+                    )
+                }
+            }
         }
     }
 }

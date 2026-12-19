@@ -19,6 +19,8 @@ class KnowledgeRepository(private val dao: KnowledgeDao) {
 
     suspend fun findById(id: Long): KnowledgeEntity? = dao.findById(id)
 
+    suspend fun findByTitle(title: String): KnowledgeEntity? = dao.findByTitle(title)
+
     suspend fun count(): Int = dao.count()
 
     suspend fun save(entity: KnowledgeEntity): Long {

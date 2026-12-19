@@ -36,6 +36,9 @@ interface KnowledgeDao {
     @Query("SELECT * FROM knowledge WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): KnowledgeEntity?
 
+    @Query("SELECT * FROM knowledge WHERE title = :title LIMIT 1")
+    suspend fun findByTitle(title: String): KnowledgeEntity?
+
     @Query("SELECT COUNT(*) FROM knowledge")
     suspend fun count(): Int
 }
